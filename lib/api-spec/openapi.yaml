@@ -10,6 +10,8 @@ servers:
 tags:
   - name: health
     description: Health operations
+  - name: story
+    description: Story generation operations
 paths:
   /healthz:
     get:
@@ -24,6 +26,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /story/generate:
+    post:
+      operationId: generateStory
+      tags: [story]
+      summary: Generate story from drawing
+      description: Accepts a base64 image of a child's drawing and returns a 6-scene story with TTS text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GenerateStoryRequest"
+      responses:
+        "200":
+          description: Story generated successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoryResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +66,56 @@ components:
           type: string
       required:
         - status
-
+    GenerateStoryRequest:
+      type: object
+      properties:
+        image:
+          type: string
+          description: Base64 data URL of the drawing image (e.g. data:image/jpeg;base64,...)
+      required:
+        - image
+    StoryScene:
+      type: object
+      properties:
+        sentence:
+          type: string
+          description: A single sentence from the story
+        setting:
+          type: string
+          description: A brief 5-word setting description for this scene
+      required:
+        - sentence
+        - setting
+    StoryBeats:
+      type: object
+      properties:
+        storyText:
+          type: string
+          description: The full story as a single paragraph
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/StoryScene"
+          minItems: 6
+          maxItems: 6
+      required:
+        - storyText
+        - scenes
+    StoryResult:
+      type: object
+      properties:
+        characterSheet:
+          type: string
+          description: AI-generated description of the drawn character
+        beats:
+          $ref: "#/components/schemas/StoryBeats"
+      required:
+        - characterSheet
+        - beats
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error

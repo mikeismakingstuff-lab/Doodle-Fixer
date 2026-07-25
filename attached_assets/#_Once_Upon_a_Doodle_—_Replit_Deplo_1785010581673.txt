@@ -1,0 +1,142 @@
+# Once Upon a Doodle — Replit Deployment Guide
+
+> A mobile-first storytelling app that turns hand-drawn characters into narrated short films.  
+> **No paid APIs required. Works fully offline or with a free HuggingFace account.**
+
+---
+
+## Architecture Overview
+
+```
+┌─────────────────────────────────────────────────────┐
+│                     BROWSER                          │
+│  CameraUpload → StoryPlayer                          │
+│  CanvasRenderer  (6 scenes, instant, no network)     │
+│  Web Speech API  (TTS, browser native, offline)      │
+└──────────────┬──────────────────────────────────────┘
+               │ POST /api/story/generate
+┌──────────────▼──────────────────────────────────────┐
+│               EXPRESS SERVER (Node 20)               │
+│                                                      │
+│  Vision  → Ollama llama3.2-vision                   │
+│         ↓ fallback: HuggingFace BLIP (free)         │
+│         ↓ fallback: static description              │
+│                                                      │
+│  Story   → Ollama qwen2.5:7b                        │
+│         ↓ fallback: HuggingFace Mistral-7B (free)   │
+│         ↓ fallback: template story                  │
+└─────────────────────────────────────────────────────┘
+```
+
+---
+
+## Step 1 — Import to Replit
+
+1. Go to [replit.com](https://replit.com) → **Create Repl**
+2. Choose **Import from GitHub** (or drag-drop the project zip)
+3. Select **Node.js** template
+4. Replit will detect `package.json` automatically
+
+---
+
+## Step 2 — Set Environment Variables
+
+In Replit: **Tools → Secrets**
+
+| Key | Value | Required? |
+|---|---|---|
+| `HF_API_KEY` | Your HuggingFace token (free at [hf.co/settings/tokens](https://huggingface.co/settings/tokens)) | Optional but recommended |
+| `NODE_ENV` | `production` | Yes |
+| `PORT` | `3000` | Auto-set by `.replit` |
+
+> **HuggingFace free tier** — No credit card, no charges. The free Inference API gives you access to BLIP (vision) and Mistral-7B (story). Rate limited to ~30 req/min which is fine for this app.
+
+---
+
+## Step 3 — Build & Run
+
+Replit will run this automatically on Deploy:
+
+```bash
+npm run build   # Builds the Vite client → server/dist
+npm start       # Starts Express on PORT 3000
+```
+
+Or manually in the Replit Shell:
+
+```bash
+npm run install:all   # Install all deps (root + client + server)
+npm run build         # Build frontend
+npm start             # Start server
+```
+
+---
+
+## Step 4 — Deploy
+
+1. Click **Deploy** in the top-right of Replit
+2. Choose **Autoscale** (free tier eligible)
+3. Set **Run command**: `npm start`
+4. Set **Build command**: `npm run build`
+5. Click **Deploy** — you'll get a public URL like `https://once-upon-a-doodle.repl.co`
+
+---
+
+## AI Fallback Chain
+
+The app gracefully degrades through these tiers at runtime:
+
+```
+Tier 1 (Local Dev):    Ollama → instant, fully offline
+Tier 2 (Replit):       HuggingFace free API → ~3-8s, no cost
+Tier 3 (Always):       Template story + CanvasRenderer → instant, zero dependencies
+```
+
+The user always sees a story. The app never crashes on missing AI.
+
+---
+
+## Adjustments Made for Replit
+
+| Component | Local (Ollama) | Replit (HuggingFace) |
+|---|---|---|
+| **Vision** | `llama3.2-vision` via Ollama | BLIP via HF Inference API |
+| **Story** | `qwen2.5:7b` via Ollama | Mistral-7B via HF Inference API |
+| **Images** | CanvasRenderer (browser) | CanvasRenderer (browser) — **unchanged** |
+| **TTS** | Web Speech API (browser) | Web Speech API (browser) — **unchanged** |
+
+---
+
+## Key Files
+
+| File | Purpose |
+|---|---|
+| `server/utils/storyHandler.js` | Vision + story AI with fallback chain |
+| `server/routes/story.js` | Single `/generate` endpoint |
+| `client/src/lib/CanvasRenderer.js` | 6-scene local image renderer |
+| `client/src/components/StoryPlayer.jsx` | Full player with Web Speech TTS |
+| `.replit` | Replit run/deploy config |
+
+---
+
+## Known Limitations on Replit Free Tier
+
+- **HuggingFace cold starts** — first request after inactivity may take 15-20s while the model warms up. Subsequent requests are fast.
+- **Web Speech voices** — available voices depend on the user's OS and browser. Chrome/Edge have the most options.
+- **Camera access** — requires HTTPS, which Replit deployments provide automatically.
+
+---
+
+## Local Development (with Ollama)
+
+```bash
+# Make sure Ollama is running with required models
+ollama serve
+ollama pull qwen2.5:7b
+ollama pull llama3.2-vision
+
+# Start dev servers
+npm run dev
+# → Client: http://localhost:5173
+# → Server: http://localhost:3000
+```
