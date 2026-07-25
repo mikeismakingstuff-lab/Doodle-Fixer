@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import WebView, { WebViewMessageEvent } from 'react-native-webview';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface Props {
   onDone: (dataUrl: string) => void;
@@ -270,6 +271,7 @@ resize();
 
 export default function DrawingCanvas({ onDone, onCancel }: Props) {
   const webviewRef = useRef(null);
+  const insets = useSafeAreaInsets();
 
   const handleMessage = (event: WebViewMessageEvent) => {
     const data = event.nativeEvent.data;
@@ -281,7 +283,9 @@ export default function DrawingCanvas({ onDone, onCancel }: Props) {
   };
 
   return (
-    <View style={StyleSheet.absoluteFill}>
+    // paddingBottom pushes the WebView above the Android system nav bar.
+    // Background matches the toolbar so no colour gap is visible.
+    <View style={[StyleSheet.absoluteFill, styles.container, { paddingBottom: insets.bottom }]}>
       <WebView
         ref={webviewRef}
         source={{ html: CANVAS_HTML }}
@@ -296,8 +300,11 @@ export default function DrawingCanvas({ onDone, onCancel }: Props) {
 }
 
 const styles = StyleSheet.create({
+  container: {
+    backgroundColor: '#111827', // matches toolbar background; fills the nav-bar gap
+  },
   webview: {
     flex: 1,
-    backgroundColor: '#111',
+    backgroundColor: '#111827',
   },
 });

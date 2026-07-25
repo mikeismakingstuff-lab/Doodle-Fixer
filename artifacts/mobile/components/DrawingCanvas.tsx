@@ -215,7 +215,7 @@ export default function DrawingCanvas({ onDone, onCancel }: Props) {
   const CanvasEl = 'canvas' as any;
 
   return (
-    <View style={[StyleSheet.absoluteFill, styles.container, { paddingTop: insets.top }]}>
+    <View style={[StyleSheet.absoluteFill, styles.container, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
 
       {/* ── Top bar ── */}
       <View style={styles.topBar}>
@@ -250,7 +250,7 @@ export default function DrawingCanvas({ onDone, onCancel }: Props) {
       </View>
 
       {/* ── Toolbar ── */}
-      <View style={[styles.toolbar, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={[styles.toolbar, { paddingBottom: 8 }]}>
         {/* Row 1: colour swatches + undo */}
         <View style={styles.row}>
           {SWATCH_COLORS.map((c) => (
