@@ -15,6 +15,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME_COLORS, DEFAULT_THEME_COLOR } from '@/constants/themeColors';
+import DrawingCanvas from '@/components/DrawingCanvas';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const PREVIEW_H = Math.round(SCREEN_H * 0.46);
@@ -29,6 +30,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [previewBase64, setPreviewBase64] = useState<string | null>(null);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
+  const [showDrawing, setShowDrawing] = useState(false);
 
   const openCamera = async () => {
     if (Platform.OS !== 'web') {
@@ -76,6 +78,13 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
       setPreviewUri(asset.uri);
       setPreviewBase64(`data:image/jpeg;base64,${asset.base64 ?? ''}`);
     }
+  };
+
+  const handleDrawingDone = (dataUrl: string) => {
+    // The canvas produces a complete data:image/png;base64,... URL
+    setPreviewUri(dataUrl);
+    setPreviewBase64(dataUrl);
+    setShowDrawing(false);
   };
 
   const retake = () => {
@@ -128,6 +137,27 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
               <LinearGradient colors={['#9333ea', '#7c3aed']} style={styles.primaryBtn}>
                 <Ionicons name="camera" size={24} color="#fff" />
                 <Text style={styles.primaryBtnText}>Take a Photo</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>or</Text>
+              <View style={styles.dividerLine} />
+            </View>
+
+            {/* ── Draw a Picture ── */}
+            <TouchableOpacity
+              style={styles.drawBtnWrap}
+              onPress={() => setShowDrawing(true)}
+              activeOpacity={0.85}
+            >
+              <LinearGradient colors={['#f59e0b', '#d97706']} style={styles.drawBtn}>
+                <Text style={styles.drawBtnEmoji}>✏️</Text>
+                <View>
+                  <Text style={styles.drawBtnText}>Draw a Picture</Text>
+                  <Text style={styles.drawBtnSub}>Use your finger!</Text>
+                </View>
               </LinearGradient>
             </TouchableOpacity>
 
@@ -218,6 +248,14 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
             </TouchableOpacity>
           </View>
         </ScrollView>
+      )}
+
+      {/* ── Drawing canvas overlay (full-screen, above everything) ── */}
+      {showDrawing && (
+        <DrawingCanvas
+          onDone={handleDrawingDone}
+          onCancel={() => setShowDrawing(false)}
+        />
       )}
     </View>
   );
@@ -310,7 +348,26 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 280,
   },
-  buttonGroup: { gap: 12 },
+  buttonGroup: { gap: 10 },
+  drawBtnWrap: {
+    borderRadius: 20,
+    overflow: 'hidden',
+    shadowColor: '#f59e0b',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
+  },
+  drawBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    gap: 12,
+  },
+  drawBtnEmoji: { fontSize: 26 },
+  drawBtnText: { color: '#1c1917', fontSize: 17, fontWeight: '700' },
+  drawBtnSub:  { color: '#44403c', fontSize: 12, fontWeight: '500', marginTop: 1 },
   primaryBtnWrap: {
     borderRadius: 20,
     overflow: 'hidden',

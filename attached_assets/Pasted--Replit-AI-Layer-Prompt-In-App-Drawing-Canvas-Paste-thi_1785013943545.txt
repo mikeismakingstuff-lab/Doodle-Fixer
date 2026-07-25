@@ -1,0 +1,80 @@
+# 🖊️ Replit AI Layer Prompt — In-App Drawing Canvas
+
+> Paste this entire prompt into the Replit AI chat to add the "Draw a Picture" feature.
+
+---
+
+## Prompt
+
+I need you to add an in-app drawing canvas feature to this project. Here is exactly what to build:
+
+---
+
+### Feature: In-App Drawing Canvas
+
+**Goal:** Add a "Draw a Picture" button to the initial upload screen (`CameraUpload.jsx`). When tapped, it opens a full-screen canvas drawing interface. The user draws with their finger (touch) or mouse, then taps "Done" — which converts the canvas to a base64 PNG and passes it to the same `onCapture` callback used by the camera.
+
+---
+
+### Step 1 — Create `DrawingCanvas.jsx`
+
+Create a new file: `client/src/components/DrawingCanvas.jsx`
+
+Requirements:
+- Full-screen canvas that fills the parent container (`w-full h-full`)
+- **Touch drawing**: listen to `touchstart`, `touchmove`, `touchend` events on the canvas element. Use `e.preventDefault()` on all touch events to prevent scroll interference.
+- **Mouse drawing**: listen to `mousedown`, `mousemove`, `mouseup` for desktop support.
+- **Brush**: rounded line cap, stroke width 6px, color black (`#1a1a1a`), on a **white background** (`#FFFFFF`). Fill the canvas white on mount.
+- **Toolbar** (fixed bar at bottom of canvas area):
+  - Color swatches: black, red, blue, green, orange, purple (6 circular buttons)
+  - Brush size slider: range 2–24, default 6
+  - Eraser button (white brush)
+  - Clear button (refills canvas white)
+  - An **Undo** button that restores the previous canvas state (keep a history array of up to 20 ImageData snapshots, push a snapshot on every `pointerup`/`touchend`)
+- **"Done" button**: prominent, centered at the top. On press, call `canvas.toDataURL('image/png')` and pass the result to the `onDone(dataUrl)` prop.
+- **"Cancel" button**: top-left, calls `onCancel()` prop.
+
+Props:
+```js
+DrawingCanvas({ onDone, onCancel })
+```
+
+Style: Dark mode UI. Canvas has a white background with a subtle drop shadow. Toolbar is `bg-gray-900 border-t border-gray-700`. All buttons use Tailwind classes. The Done button is `bg-purple-600 text-white`.
+
+---
+
+### Step 2 — Update `CameraUpload.jsx`
+
+Add a **"Draw a Picture"** radial button alongside the existing camera/upload options.
+
+- Import `DrawingCanvas` and add `showCanvas` state (default `false`).
+- When `showCanvas` is true, render `<DrawingCanvas onDone={handleDrawingDone} onCancel={() => setShowCanvas(false)} />` instead of the upload UI.
+- `handleDrawingDone(dataUrl)` should call `onCapture(dataUrl)` — the same prop the camera already uses.
+- The "Draw a Picture" button styling: large rounded square button, pencil ✏️ emoji or SVG icon, `bg-yellow-400 text-gray-900 font-bold`, same size as any existing upload button.
+- Add a label beneath it: `"Use your finger!"`
+
+---
+
+### Step 3 — Ensure white background is preserved
+
+In `CanvasRenderer.js` (client/src/lib/CanvasRenderer.js), the `renderScene` function draws the character image over a gradient background. Make sure the image is drawn with `ctx.drawImage` directly — no compositing changes needed, the white canvas background from the drawing will be part of the source image PNG.
+
+---
+
+### What NOT to change
+
+- Do not modify `App.jsx`, `StoryPlayer.jsx`, `CanvasRenderer.js` (unless noted above), or any server files.
+- The `onCapture` prop interface in `CameraUpload.jsx` must remain identical.
+- Do not add any new npm packages — use only the HTML5 Canvas API and existing Tailwind classes.
+
+---
+
+### Acceptance Criteria
+
+- [ ] User can open the drawing canvas from the initial screen
+- [ ] Drawing works with touch (finger) on mobile and mouse on desktop
+- [ ] Undo button restores the previous stroke state
+- [ ] Color swatches and brush size slider work
+- [ ] Tapping "Done" closes the canvas and triggers the story generation flow with the drawing as input
+- [ ] "Cancel" returns to the initial upload screen without generating a story
+- [ ] Canvas background is white so the drawing is clearly visible in generated scenes
