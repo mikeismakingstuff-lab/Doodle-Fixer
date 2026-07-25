@@ -1,0 +1,2 @@
+- [ANI-DOODLES web auth](anidoodles-web-auth.md) — JWT in httpOnly cookies via SESSION_SECRET; bcryptjs + jsonwebtoken on api-server; cookie-parser must be mounted with `credentials: true` on cors.
+- [ANI-DOODLES design-subagent pitfall](anidoodles-design-subagent.md) — Design subagent may import customFetch from deep path `@workspace/api-client-react/src/custom-fetch` (not exported); replace with generated hooks on delivery.

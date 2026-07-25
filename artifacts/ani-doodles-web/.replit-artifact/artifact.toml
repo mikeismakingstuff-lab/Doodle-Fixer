@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/ani-doodles-web/"
+title = "ANI-DOODLES Web"
+version = "1.0.0"
+id = "artifacts/ani-doodles-web"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/ani-doodles-web/" ]
+localPort = 23658
+
+[services.development]
+run = "pnpm --filter @workspace/ani-doodles-web run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/ani-doodles-web", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/ani-doodles-web/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23658"
+BASE_PATH = "/ani-doodles-web/"

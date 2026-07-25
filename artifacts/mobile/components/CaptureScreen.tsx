@@ -111,13 +111,19 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
         pointerEvents="none"
       />
 
-      {/* ── Header ── */}
-      <View style={styles.header}>
-        <BrandTitle fontSize={38} />
-        <TouchableOpacity style={styles.demoBtn} onPress={onShowDemo} activeOpacity={0.7}>
-          <Text style={styles.demoBtnText}>Engine Demo</Text>
-        </TouchableOpacity>
+      {/* ── Brand title — centred just below the speaker port ── */}
+      <View style={styles.brandRow}>
+        <BrandTitle fontSize={36} />
       </View>
+
+      {/* ── Demo button — pinned top-right ── */}
+      <TouchableOpacity
+        style={[styles.demoBtn, { top: insets.top + 10 }]}
+        onPress={onShowDemo}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.demoBtnText}>Engine Demo</Text>
+      </TouchableOpacity>
 
       {!previewUri ? (
         /* ── Idle state ── */
@@ -288,22 +294,24 @@ const styles = StyleSheet.create({
     height: 160,
   },
 
-  // Header
-  header: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    justifyContent:  'space-between',
-    paddingHorizontal: 20,
-    paddingTop:      16,
-    paddingBottom:   6,
+  // Brand row — centred title just below safe-area (speaker port)
+  brandRow: {
+    alignItems:    'center',
+    paddingTop:    10,
+    paddingBottom: 4,
   },
+
+  // Demo button — absolute top-right overlay
   demoBtn: {
-    backgroundColor: '#1f1f3a',
+    position:          'absolute',
+    right:             16,
+    backgroundColor:   '#1f1f3a',
     paddingHorizontal: 12,
     paddingVertical:   6,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#2a2a4a',
+    borderRadius:      12,
+    borderWidth:       1,
+    borderColor:       '#2a2a4a',
+    zIndex:            10,
   },
   demoBtnText: {
     color: '#9ca3af',
@@ -328,21 +336,21 @@ const styles = StyleSheet.create({
     justifyContent:  'center',
   },
   magicCircle: {
-    width:  110,
-    height: 110,
-    borderRadius: 55,
+    width:  72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: '#140a2e',
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderColor:     '#5b21b6',
     alignItems:      'center',
     justifyContent:  'center',
     shadowColor:     '#9333ea',
     shadowOffset:    { width: 0, height: 0 },
     shadowOpacity:   0.7,
-    shadowRadius:    24,
-    elevation:       12,
+    shadowRadius:    18,
+    elevation:       10,
   },
-  magicEmoji: { fontSize: 46 },
+  magicEmoji: { fontSize: 30 },
   subtitle: {
     color:       '#c4b5fd',
     fontSize:    16,

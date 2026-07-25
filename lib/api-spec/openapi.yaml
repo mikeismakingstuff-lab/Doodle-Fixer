@@ -1,9 +1,8 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: ANI-DOODLES API — story generation, gallery, auth, subscriptions
 servers:
   - url: /api
     description: Base API path
@@ -12,6 +11,12 @@ tags:
     description: Health operations
   - name: story
     description: Story generation operations
+  - name: auth
+    description: Authentication operations
+  - name: gallery
+    description: Public story gallery
+  - name: subscribe
+    description: Subscription management
 paths:
   /healthz:
     get:
@@ -25,18 +30,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Story generation (existing) ─────────────────────────────────────────────
   /story/generate:
     post:
       operationId: generateStory
       tags: [story]
       summary: Analyze drawing, optionally clarify, then generate story + illustrations
-      description: >
-        First call: omit `clarification`. If the model is < 50% confident about
-        what it sees, the response has `needsClarification: true` and contains a
-        friendly multiple-choice question with options. Re-call with the user's
-        chosen `clarification` string to proceed to full story generation.
-        When `needsClarification: false` the response contains the full story,
-        scene beats, and AI-generated scene illustrations.
       requestBody:
         required: true
         content:
@@ -62,6 +62,269 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Auth ────────────────────────────────────────────────────────────────────
+  /auth/register:
+    post:
+      operationId: register
+      tags: [auth]
+      summary: Register a new parent account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterInput"
+      responses:
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "400":
+          description: Validation error or email already taken
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Log in with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Log out and clear session
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get the currently authenticated user
+      responses:
+        "200":
+          description: Current user with subscription status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthUser"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Gallery ─────────────────────────────────────────────────────────────────
+  /gallery:
+    get:
+      operationId: listGallery
+      tags: [gallery]
+      summary: List all public stories (paginated)
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 12
+      responses:
+        "200":
+          description: Paginated gallery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GalleryPage"
+    post:
+      operationId: uploadStory
+      tags: [gallery]
+      summary: Upload a completed story to the gallery (requires active subscription)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoryUploadInput"
+      responses:
+        "201":
+          description: Story uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GalleryItem"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Active subscription required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /gallery/featured:
+    get:
+      operationId: listFeaturedGallery
+      tags: [gallery]
+      summary: Editor-picked featured stories (hero carousel)
+      responses:
+        "200":
+          description: Featured items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GalleryItem"
+
+  /gallery/recent:
+    get:
+      operationId: listRecentGallery
+      tags: [gallery]
+      summary: Most recently uploaded stories
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 6
+      responses:
+        "200":
+          description: Recent items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GalleryItem"
+
+  /gallery/stats:
+    get:
+      operationId: getGalleryStats
+      tags: [gallery]
+      summary: Community stats (total stories, active subscribers)
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GalleryStats"
+
+  /gallery/{id}:
+    get:
+      operationId: getGalleryStory
+      tags: [gallery]
+      summary: Get a single gallery story with all scenes
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Story detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GalleryStory"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Subscription ─────────────────────────────────────────────────────────────
+  /subscribe:
+    post:
+      operationId: createSubscription
+      tags: [subscribe]
+      summary: Subscribe for $0.99/month (requires auth)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscribeInput"
+      responses:
+        "200":
+          description: Subscription activated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          description: Already subscribed or invalid input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /subscribe/status:
+    get:
+      operationId: getSubscriptionStatus
+      tags: [subscribe]
+      summary: Get subscription status for current user
+      responses:
+        "200":
+          description: Subscription status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -71,17 +334,200 @@ components:
           type: string
       required: [status]
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required: [message]
+
+    # ── Auth ─────────────────────────────────────────────────────────────────
+    RegisterInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 8
+        ageConfirmed:
+          type: boolean
+          description: Parent confirms they are 18+
+      required: [name, email, password, ageConfirmed]
+
+    LoginInput:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required: [email, password]
+
+    AuthUser:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        subscriptionStatus:
+          type: string
+          enum: [free, active, cancelled]
+        subscriptionExpiresAt:
+          type: ["string", "null"]
+      required: [id, name, email, subscriptionStatus]
+
+    # ── Gallery ──────────────────────────────────────────────────────────────
+    GalleryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        characterName:
+          type: string
+        thumbnailUrl:
+          type: ["string", "null"]
+        authorName:
+          type: string
+        createdAt:
+          type: string
+        isFeatured:
+          type: boolean
+      required: [id, title, characterName, authorName, createdAt, isFeatured]
+
+    GalleryPage:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryItem"
+        total:
+          type: integer
+        page:
+          type: integer
+        totalPages:
+          type: integer
+      required: [items, total, page, totalPages]
+
+    GalleryStory:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        characterName:
+          type: string
+        authorName:
+          type: string
+        createdAt:
+          type: string
+        isFeatured:
+          type: boolean
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryScene"
+        sceneImages:
+          type: array
+          items:
+            type: string
+      required: [id, title, characterName, authorName, createdAt, isFeatured, scenes, sceneImages]
+
+    GalleryScene:
+      type: object
+      properties:
+        sentence:
+          type: string
+        setting:
+          type: string
+      required: [sentence, setting]
+
+    GalleryStats:
+      type: object
+      properties:
+        totalStories:
+          type: integer
+        totalSubscribers:
+          type: integer
+        storiesThisWeek:
+          type: integer
+      required: [totalStories, totalSubscribers, storiesThisWeek]
+
+    StoryUploadInput:
+      type: object
+      properties:
+        title:
+          type: string
+        characterName:
+          type: string
+        scenes:
+          type: array
+          items:
+            $ref: "#/components/schemas/GalleryScene"
+        sceneImages:
+          type: array
+          items:
+            type: string
+          description: Array of base64 data URLs or empty strings
+        thumbnailUrl:
+          type: ["string", "null"]
+      required: [title, characterName, scenes, sceneImages]
+
+    # ── Subscription ─────────────────────────────────────────────────────────
+    SubscribeInput:
+      type: object
+      properties:
+        cardNumber:
+          type: string
+          description: Card number (last 4 digits stored only)
+        cardExpiry:
+          type: string
+          description: MM/YY expiry
+        cardCvc:
+          type: string
+        nameOnCard:
+          type: string
+      required: [cardNumber, cardExpiry, cardCvc, nameOnCard]
+
+    Subscription:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [free, active, cancelled]
+        expiresAt:
+          type: ["string", "null"]
+        cardLast4:
+          type: ["string", "null"]
+        pricePerMonth:
+          type: number
+      required: [status, pricePerMonth]
+
+    # ── Story generation (existing) ──────────────────────────────────────────
     GenerateStoryRequest:
       type: object
       properties:
         image:
           type: string
-          description: Base64 data URL of the drawing (e.g. data:image/jpeg;base64,…)
         clarification:
           type: string
-          description: >
-            User's answer to the clarification question (e.g. "Horse").
-            Omit on the first call; include on the follow-up call.
       required: [image]
 
     StoryScene:
@@ -89,10 +535,8 @@ components:
       properties:
         sentence:
           type: string
-          description: One narrative sentence for this scene
         setting:
           type: string
-          description: Brief 5-word setting description used as the scene label
       required: [sentence, setting]
 
     StoryBeats:
@@ -100,7 +544,6 @@ components:
       properties:
         storyText:
           type: string
-          description: Full story paragraph (used for TTS)
         scenes:
           type: array
           items:
@@ -111,48 +554,25 @@ components:
 
     StoryResult:
       type: object
-      description: >
-        Discriminated by `needsClarification`.
-        When true: only clarificationQuestion and clarificationOptions are present.
-        When false: characterSheet, beats, and sceneImages are present.
       properties:
         needsClarification:
           type: boolean
-          description: true when the model needs the user to identify the character
-        # ── Clarification fields (needsClarification = true) ─────────────────
         clarificationQuestion:
           type: string
-          description: Friendly question to display to the user
         clarificationOptions:
           type: array
           items:
             type: string
-          description: Multiple-choice answer labels (A/B/C/D) for the user to pick from
         clarificationScores:
           type: array
           items:
             type: number
-          description: >
-            Raw model confidence scores (0–1) parallel to clarificationOptions.
-            Used client-side for deterministic weighted ranking.
-        # ── Story fields (needsClarification = false) ────────────────────────
         characterSheet:
           type: string
-          description: AI-generated visual description of the drawn character
         beats:
           $ref: "#/components/schemas/StoryBeats"
         sceneImages:
           type: array
           items:
             type: string
-          description: >
-            6 base64 data URLs, one per scene (empty string = generation failed,
-            client falls back to displaying the original drawing).
       required: [needsClarification]
-
-    ErrorResponse:
-      type: object
-      properties:
-        error:
-          type: string
-      required: [error]
