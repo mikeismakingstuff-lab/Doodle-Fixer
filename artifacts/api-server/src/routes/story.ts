@@ -3,6 +3,7 @@ import {
   analyzeImageConfidence,
   generateSceneImages,
   generateStoryBeats,
+  generateStoryFromImage,
   getCharacterSheet,
 } from "../utils/storyHandler.js";
 
@@ -12,20 +13,24 @@ const router = Router();
  * POST /api/story/generate
  * Body: { image: string; clarification?: string }
  *
- * Pipeline (first call, no clarification):
- *   1. Vision   → characterSheet          (BLIP caption / template)
- *   2. Confidence → VQA score check       (BLIP-VQA / skip)
- *      • score < 50 %  → return { needsClarification: true, question, options }
- *      • score ≥ 50 %  → continue
- *   3. Story    → 6 scene beats           (Mistral-7B / template)
- *   4. Images   → 6 scene illustrations  (SD 2.1 ×6 parallel / empty-string)
+ * ── When HF_API_KEY is set (full pipeline) ─────────────────────────────────
+ *   1. Vision      → characterSheet (BLIP captioning)
+ *   2. Confidence  → VQA score < 40% → return clarification prompt
+ *   3. Story       → 6 scene beats (Mistral-7B, random seed each call)
+ *   4. Images      → 6 illustrations (Pollinations FLUX)
  *
- * Follow-up call (user answered clarification):
- *   Steps 2 is skipped; clarification text is appended to characterSheet.
+ * ── When HF_API_KEY is absent (Pollinations-only pipeline) ─────────────────
+ *   1. Vision + Story → combined call to Pollinations text/vision API
+ *      — actually analyses the uploaded image
+ *      — random seed → different story every call
+ *   2. Images → 6 illustrations (Pollinations FLUX, same as above)
+ *
+ * ── Follow-up call (user answered clarification) ───────────────────────────
+ *   Confidence step is skipped; clarification is appended to characterSheet.
  */
 router.post("/generate", async (req, res) => {
   const { image, clarification } = req.body as {
-    image?: string;
+    image?:         string;
     clarification?: string;
   };
 
@@ -36,47 +41,64 @@ router.post("/generate", async (req, res) => {
 
   const t0 = Date.now();
   const ms = () => Date.now() - t0;
+  const hasHF = Boolean(process.env["HF_API_KEY"]);
 
   try {
-    // ── Step 1: Vision ─────────────────────────────────────────────────────
-    const rawSheet = await getCharacterSheet(image);
-    req.log.info({ ms: ms() }, "Vision complete");
+    let characterSheet: string;
+    let beats: Awaited<ReturnType<typeof generateStoryBeats>>;
 
-    // ── Step 2: Confidence check (skip if user already clarified) ──────────
-    if (!clarification) {
-      const confidence = await analyzeImageConfidence(image);
-      req.log.info(
-        { ms: ms(), confident: confidence.confident },
-        "Confidence check complete",
-      );
+    if (!hasHF && !clarification) {
+      // ── Pollinations vision+story path (no HF key) ──────────────────────
+      // Single call: analyses the actual image and generates a random story.
+      const result = await generateStoryFromImage(image);
+      req.log.info({ ms: ms() }, "Vision+story complete (Pollinations)");
 
-      if (!confidence.confident) {
-        res.json({
-          needsClarification: true,
-          clarificationQuestion: confidence.question,
-          clarificationOptions: confidence.candidates,
-          clarificationScores: confidence.rawScores,
-        });
-        return;
+      characterSheet = result.characterSheet;
+      beats          = { storyText: result.storyText, scenes: result.scenes };
+
+    } else {
+      // ── HF path (or clarification follow-up) ────────────────────────────
+
+      // Step 1: Vision
+      const rawSheet = await getCharacterSheet(image);
+      req.log.info({ ms: ms() }, "Vision complete (BLIP)");
+
+      // Step 2: Confidence check (skip on clarification follow-up)
+      if (!clarification) {
+        const confidence = await analyzeImageConfidence(image);
+        req.log.info(
+          { ms: ms(), confident: confidence.confident },
+          "Confidence check complete",
+        );
+
+        if (!confidence.confident) {
+          res.json({
+            needsClarification:    true,
+            clarificationQuestion: confidence.question,
+            clarificationOptions:  confidence.candidates,
+            clarificationScores:   confidence.rawScores,
+          });
+          return;
+        }
       }
+
+      // Step 3: Build final character sheet
+      characterSheet = clarification
+        ? `${rawSheet}. The character is specifically: ${clarification}`
+        : rawSheet;
+
+      // Step 4: Story
+      beats = await generateStoryBeats(characterSheet);
+      req.log.info({ ms: ms() }, "Story complete");
     }
 
-    // ── Step 3: Build final character sheet ────────────────────────────────
-    const characterSheet = clarification
-      ? `${rawSheet}. The character is specifically: ${clarification}`
-      : rawSheet;
-
-    // ── Step 4: Story ──────────────────────────────────────────────────────
-    const beats = await generateStoryBeats(characterSheet);
-    req.log.info({ ms: ms() }, "Story complete");
-
-    // ── Step 5: Images (all 6 in parallel) ────────────────────────────────
+    // ── Scene images (both paths) ──────────────────────────────────────────
     const sceneImages = await generateSceneImages(characterSheet, beats.scenes);
     req.log.info(
       {
-        ms: ms(),
+        ms:        ms(),
         generated: sceneImages.filter(Boolean).length,
-        total: sceneImages.length,
+        total:     sceneImages.length,
       },
       "Images complete",
     );
@@ -87,6 +109,7 @@ router.post("/generate", async (req, res) => {
       beats,
       sceneImages,
     });
+
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Unknown server error";
