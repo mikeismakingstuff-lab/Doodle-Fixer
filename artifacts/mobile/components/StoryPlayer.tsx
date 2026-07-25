@@ -22,13 +22,14 @@ const TOTAL_SCENES = 6;
 // ── Ken Burns fallback transforms ─────────────────────────────────────────────
 // When no AI-generated image is available the original drawing is shown, but
 // each scene zooms/pans to a different area so the display isn't static.
+// `flip: true` mirrors the image left↔right (scaleX: -1) for extra variety.
 const FALLBACK_TRANSFORMS = [
-  { scale: 1.0,  tx: 0,   ty: 0  },   // 0: full character
-  { scale: 1.28, tx: -28, ty: -42 },  // 1: upper-left focus
-  { scale: 1.22, tx: 32,  ty: 32 },   // 2: lower-right focus
-  { scale: 1.35, tx: 0,   ty: -48 },  // 3: top-centre dramatic
-  { scale: 1.20, tx: -38, ty: 12 },   // 4: left-side detail
-  { scale: 1.15, tx: 26,  ty: -18 },  // 5: upper-right return
+  { scale: 1.0,  tx: 0,   ty: 0,   flip: false }, // 0: full character, normal
+  { scale: 1.28, tx: -28, ty: -42, flip: true  }, // 1: upper-left, mirrored
+  { scale: 1.22, tx: 32,  ty: 32,  flip: false }, // 2: lower-right, normal
+  { scale: 1.35, tx: 0,   ty: -48, flip: true  }, // 3: top-centre, mirrored
+  { scale: 1.20, tx: -38, ty: 12,  flip: false }, // 4: left-side, normal
+  { scale: 1.15, tx: 26,  ty: -18, flip: true  }, // 5: upper-right, mirrored
 ] as const;
 
 interface Props {
@@ -148,6 +149,7 @@ export default function StoryPlayer({
               StyleSheet.absoluteFill,
               {
                 transform: [
+                  { scaleX: crop.flip ? -1 : 1 },
                   { scale: crop.scale },
                   { translateX: crop.tx },
                   { translateY: crop.ty },
