@@ -1,7 +1,8 @@
 import { Router } from "express";
 import {
-  getCharacterSheet,
+  generateSceneImages,
   generateStoryBeats,
+  getCharacterSheet,
 } from "../utils/storyHandler.js";
 
 const router = Router();
@@ -9,7 +10,12 @@ const router = Router();
 /**
  * POST /api/story/generate
  * Body: { image: string }  — base64 data URL of the drawing
- * Returns: { characterSheet: string, beats: StoryBeats }
+ *
+ * Pipeline:
+ *   1. Vision  → character description (HF BLIP / template)
+ *   2. Story   → 6 scene beats (HF Mistral / template)
+ *   3. Images  → 6 scene illustrations (HF SD 2.1 / empty-string fallback)
+ *      Steps 1 → 2 → 3 are sequential; step 3 fires 6 requests in parallel.
  */
 router.post("/generate", async (req, res) => {
   const { image } = req.body as { image?: string };
@@ -22,15 +28,23 @@ router.post("/generate", async (req, res) => {
   const t0 = Date.now();
 
   try {
-    // Vision runs first, then story (sequential by design)
     const characterSheet = await getCharacterSheet(image);
-    const beats = await generateStoryBeats(characterSheet);
+    req.log.info({ ms: Date.now() - t0 }, "Vision complete");
 
+    const beats = await generateStoryBeats(characterSheet);
+    req.log.info({ ms: Date.now() - t0 }, "Story complete");
+
+    const sceneImages = await generateSceneImages(characterSheet, beats.scenes);
     req.log.info(
-      { durationMs: Date.now() - t0 },
-      "Story generated successfully",
+      {
+        ms: Date.now() - t0,
+        generated: sceneImages.filter(Boolean).length,
+        total: sceneImages.length,
+      },
+      "Images complete",
     );
-    res.json({ characterSheet, beats });
+
+    res.json({ characterSheet, beats, sceneImages });
   } catch (error: unknown) {
     const message =
       error instanceof Error ? error.message : "Unknown server error";

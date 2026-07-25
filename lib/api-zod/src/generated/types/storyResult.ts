@@ -8,7 +8,9 @@
 import type { StoryBeats } from './storyBeats';
 
 export interface StoryResult {
-  /** AI-generated description of the drawn character */
+  /** AI-generated visual description of the drawn character */
   characterSheet: string;
   beats: StoryBeats;
+  /** Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene's setting. Empty string means the image could not be generated (fallback to drawing). */
+  sceneImages: string[];
 }

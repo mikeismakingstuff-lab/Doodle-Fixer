@@ -7,6 +7,6 @@
  */
 
 export interface GenerateStoryRequest {
-  /** Base64 data URL of the drawing image (e.g. data:image/jpeg;base64,...) */
+  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...) */
   image: string;
 }

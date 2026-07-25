@@ -10,19 +10,19 @@ export interface HealthStatus {
 }
 
 export interface GenerateStoryRequest {
-  /** Base64 data URL of the drawing image (e.g. data:image/jpeg;base64,...) */
+  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...) */
   image: string;
 }
 
 export interface StoryScene {
-  /** A single sentence from the story */
+  /** A single sentence from the story narration */
   sentence: string;
   /** A brief 5-word setting description for this scene */
   setting: string;
 }
 
 export interface StoryBeats {
-  /** The full story as a single paragraph */
+  /** The full story as a single paragraph (used for TTS) */
   storyText: string;
   /**
      * @minItems 6
@@ -32,9 +32,11 @@ export interface StoryBeats {
 }
 
 export interface StoryResult {
-  /** AI-generated description of the drawn character */
+  /** AI-generated visual description of the drawn character */
   characterSheet: string;
   beats: StoryBeats;
+  /** Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene's setting. Empty string means the image could not be generated (fallback to drawing). */
+  sceneImages: string[];
 }
 
 export interface ErrorResponse {

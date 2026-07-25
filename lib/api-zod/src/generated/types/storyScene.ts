@@ -7,7 +7,7 @@
  */
 
 export interface StoryScene {
-  /** A single sentence from the story */
+  /** A single sentence from the story narration */
   sentence: string;
   /** A brief 5-word setting description for this scene */
   setting: string;

@@ -30,8 +30,11 @@ paths:
     post:
       operationId: generateStory
       tags: [story]
-      summary: Generate story from drawing
-      description: Accepts a base64 image of a child's drawing and returns a 6-scene story with TTS text
+      summary: Generate story and scene illustrations from a drawing
+      description: >
+        Accepts a base64 image of a child's drawing.
+        Returns a 6-scene story with narration text and AI-generated
+        scene illustrations that place the character in each story moment.
       requestBody:
         required: true
         content:
@@ -40,7 +43,7 @@ paths:
               $ref: "#/components/schemas/GenerateStoryRequest"
       responses:
         "200":
-          description: Story generated successfully
+          description: Story and illustrations generated successfully
           content:
             application/json:
               schema:
@@ -71,7 +74,7 @@ components:
       properties:
         image:
           type: string
-          description: Base64 data URL of the drawing image (e.g. data:image/jpeg;base64,...)
+          description: Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...)
       required:
         - image
     StoryScene:
@@ -79,7 +82,7 @@ components:
       properties:
         sentence:
           type: string
-          description: A single sentence from the story
+          description: A single sentence from the story narration
         setting:
           type: string
           description: A brief 5-word setting description for this scene
@@ -91,7 +94,7 @@ components:
       properties:
         storyText:
           type: string
-          description: The full story as a single paragraph
+          description: The full story as a single paragraph (used for TTS)
         scenes:
           type: array
           items:
@@ -106,12 +109,21 @@ components:
       properties:
         characterSheet:
           type: string
-          description: AI-generated description of the drawn character
+          description: AI-generated visual description of the drawn character
         beats:
           $ref: "#/components/schemas/StoryBeats"
+        sceneImages:
+          type: array
+          items:
+            type: string
+          description: >
+            Array of 6 base64 data URLs, one per scene.
+            Each image shows the character in that scene's setting.
+            Empty string means the image could not be generated (fallback to drawing).
       required:
         - characterSheet
         - beats
+        - sceneImages
     ErrorResponse:
       type: object
       properties:

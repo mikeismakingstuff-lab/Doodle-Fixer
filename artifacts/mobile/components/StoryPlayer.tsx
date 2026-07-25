@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Image,
   ActivityIndicator,
   Dimensions,
+  Image,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
@@ -40,24 +40,30 @@ export default function StoryPlayer({
   const [hasEnded, setHasEnded] = useState(false);
 
   const scenes = storyData?.beats?.scenes ?? [];
+  const sceneImages = storyData?.sceneImages ?? [];
   const scenesRef = useRef(scenes);
-  useEffect(() => {
-    scenesRef.current = scenes;
-  }, [scenes]);
+  useEffect(() => { scenesRef.current = scenes; }, [scenes]);
 
   const currentStyle = SCENE_STYLES[currentIndex] ?? SCENE_STYLES[0];
+
+  // AI-generated image for the current scene (non-empty base64 = available)
+  const generatedImage = sceneImages[currentIndex];
+  const hasGeneratedImage = typeof generatedImage === 'string' && generatedImage.startsWith('data:');
+
   const canPlay = scenes.length === TOTAL_SCENES;
+  const currentSentence =
+    scenes[currentIndex]?.sentence ??
+    storyData?.beats?.storyText?.split('.')[0] ??
+    '';
 
-  const currentSentence = scenes[currentIndex]?.sentence
-    ?? storyData?.beats?.storyText?.split('.')[0] ?? '';
+  // ── TTS ──────────────────────────────────────────────────────────────────
 
-  // Stop speech and clean up
   const stopSpeech = useCallback(() => {
     Speech.stop();
     setIsPlaying(false);
   }, []);
 
-  // Recursively speak each scene sentence
+  /** Speak one sentence, then advance to the next scene automatically. */
   const speakFrom = useCallback((index: number) => {
     const currentScenes = scenesRef.current;
     if (index >= TOTAL_SCENES || !currentScenes[index]) {
@@ -71,16 +77,12 @@ export default function StoryPlayer({
       pitch: 1.1,
       language: 'en-US',
       onDone: () => speakFrom(index + 1),
-      onError: () => {
-        setIsPlaying(false);
-      },
-      onStopped: () => {
-        setIsPlaying(false);
-      },
+      onError: () => setIsPlaying(false),
+      onStopped: () => setIsPlaying(false),
     });
   }, []);
 
-  // Reset when new story arrives
+  // Reset when a new story arrives
   useEffect(() => {
     Speech.stop();
     setCurrentIndex(0);
@@ -88,12 +90,8 @@ export default function StoryPlayer({
     setHasEnded(false);
   }, [storyData]);
 
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      Speech.stop();
-    };
-  }, []);
+  // Clean up on unmount
+  useEffect(() => () => { Speech.stop(); }, []);
 
   const togglePlay = () => {
     if (isPlaying) {
@@ -113,46 +111,74 @@ export default function StoryPlayer({
     setHasEnded(false);
   };
 
+  // ── Render ────────────────────────────────────────────────────────────────
+
   return (
     <View style={styles.container}>
+
       {/* ── Scene visual ── */}
       <View style={[styles.sceneWrapper, { height: SCENE_HEIGHT }]}>
-        <LinearGradient
-          colors={currentStyle.gradientColors}
-          style={StyleSheet.absoluteFill}
-        />
 
-        <Image
-          source={{ uri: originalImage }}
-          style={styles.drawingImage}
-          resizeMode="contain"
-        />
-
-        {/* Mood colour overlay */}
-        <View
-          style={[StyleSheet.absoluteFill, { backgroundColor: currentStyle.overlayColor }]}
-          pointerEvents="none"
-        />
-
-        {/* Top vignette */}
-        <LinearGradient
-          colors={['rgba(0,0,0,0.55)', 'transparent']}
-          style={styles.topVignette}
-          pointerEvents="none"
-        />
-        {/* Bottom vignette */}
-        <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.75)']}
-          style={styles.bottomVignette}
-          pointerEvents="none"
-        />
+        {hasGeneratedImage ? (
+          /* ── AI-generated scene illustration ── */
+          <>
+            <Image
+              source={{ uri: generatedImage }}
+              style={styles.sceneImageFull}
+              resizeMode="cover"
+            />
+            {/* Light vignette so labels stay legible */}
+            <LinearGradient
+              colors={['rgba(0,0,0,0.45)', 'transparent']}
+              style={styles.topVignette}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.65)']}
+              style={styles.bottomVignette}
+              pointerEvents="none"
+            />
+            {/* Subtle colour tint for mood continuity */}
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: currentStyle.overlayColor }]}
+              pointerEvents="none"
+            />
+          </>
+        ) : (
+          /* ── Fallback: original drawing + gradient scene backdrop ── */
+          <>
+            <LinearGradient
+              colors={currentStyle.gradientColors}
+              style={StyleSheet.absoluteFill}
+            />
+            <Image
+              source={{ uri: originalImage }}
+              style={styles.drawingImage}
+              resizeMode="contain"
+            />
+            <View
+              style={[StyleSheet.absoluteFill, { backgroundColor: currentStyle.overlayColor }]}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['rgba(0,0,0,0.55)', 'transparent']}
+              style={styles.topVignette}
+              pointerEvents="none"
+            />
+            <LinearGradient
+              colors={['transparent', 'rgba(0,0,0,0.75)']}
+              style={styles.bottomVignette}
+              pointerEvents="none"
+            />
+          </>
+        )}
 
         {/* Scene label */}
         <View style={[styles.sceneLabel, { top: insets.top + 14 }]} pointerEvents="none">
           <Text style={styles.sceneLabelText}>{currentStyle.label}</Text>
         </View>
 
-        {/* Scene progress dots */}
+        {/* Scene dot navigator */}
         <View style={styles.dotsRow}>
           {Array.from({ length: TOTAL_SCENES }).map((_, i) => (
             <TouchableOpacity key={i} onPress={() => goToScene(i)} hitSlop={8}>
@@ -166,16 +192,25 @@ export default function StoryPlayer({
             </TouchableOpacity>
           ))}
         </View>
+
+        {/* "Illustrating…" badge while images are still being fetched */}
+        {isGenerating && (
+          <View style={styles.illustratingBadge} pointerEvents="none">
+            <ActivityIndicator size="small" color="#c084fc" />
+            <Text style={styles.illustratingText}>Illustrating…</Text>
+          </View>
+        )}
       </View>
 
       {/* ── Controls panel ── */}
       <View style={[styles.panel, { paddingBottom: insets.bottom + 16 }]}>
+
         {/* Sentence / loading */}
         <View style={styles.sentenceBox}>
           {isGenerating ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color="#a855f7" size="small" />
-              <Text style={styles.loadingText}>Writing your story…</Text>
+              <Text style={styles.loadingText}>Creating your story and illustrations…</Text>
             </View>
           ) : (
             <Text style={styles.sentenceText} numberOfLines={3}>
@@ -210,10 +245,7 @@ export default function StoryPlayer({
 
           <TouchableOpacity
             style={[styles.actionBtn, styles.actionBtnGray]}
-            onPress={() => {
-              stopSpeech();
-              onStartOver();
-            }}
+            onPress={() => { stopSpeech(); onStartOver(); }}
             activeOpacity={0.8}
           >
             <Text style={styles.actionBtnText}>New Drawing</Text>
@@ -232,10 +264,19 @@ const styles = StyleSheet.create({
   sceneWrapper: {
     overflow: 'hidden',
   },
+
+  // Generated scene image — fills the frame
+  sceneImageFull: {
+    width: '100%',
+    height: '100%',
+  },
+
+  // Fallback: original drawing centered on gradient
   drawingImage: {
     width: '100%',
     height: '100%',
   },
+
   topVignette: {
     position: 'absolute',
     top: 0,
@@ -257,7 +298,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sceneLabelText: {
-    color: 'rgba(255,255,255,0.75)',
+    color: 'rgba(255,255,255,0.8)',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -284,6 +325,23 @@ const styles = StyleSheet.create({
     borderRadius: 3.5,
     opacity: 1,
   },
+  illustratingBadge: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 20,
+  },
+  illustratingText: {
+    color: '#c084fc',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   panel: {
     flex: 1,
     paddingHorizontal: 20,
@@ -302,8 +360,9 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     color: '#a855f7',
-    fontSize: 15,
+    fontSize: 14,
     fontStyle: 'italic',
+    flexShrink: 1,
   },
   sentenceText: {
     color: '#e5e7eb',

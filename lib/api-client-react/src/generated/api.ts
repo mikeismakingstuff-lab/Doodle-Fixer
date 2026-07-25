@@ -140,8 +140,8 @@ export const getGenerateStoryUrl = () => {
 }
 
 /**
- * Accepts a base64 image of a child's drawing and returns a 6-scene story with TTS text
- * @summary Generate story from drawing
+ * Accepts a base64 image of a child's drawing. Returns a 6-scene story with narration text and AI-generated scene illustrations that place the character in each story moment.
+ * @summary Generate story and scene illustrations from a drawing
  */
 export const generateStory = async (generateStoryRequest: GenerateStoryRequest, options?: RequestInit): Promise<StoryResult> => {
 
@@ -190,7 +190,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateStoryMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Generate story from drawing
+ * @summary Generate story and scene illustrations from a drawing
  */
 export const useGenerateStory = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateStory>>, TError,{data: BodyType<GenerateStoryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}

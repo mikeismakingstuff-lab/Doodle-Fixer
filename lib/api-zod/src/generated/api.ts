@@ -18,11 +18,11 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * Accepts a base64 image of a child's drawing and returns a 6-scene story with TTS text
- * @summary Generate story from drawing
+ * Accepts a base64 image of a child's drawing. Returns a 6-scene story with narration text and AI-generated scene illustrations that place the character in each story moment.
+ * @summary Generate story and scene illustrations from a drawing
  */
 export const GenerateStoryBody = zod.object({
-  "image": zod.string().describe('Base64 data URL of the drawing image (e.g. data:image\/jpeg;base64,...)')
+  "image": zod.string().describe('Base64 data URL of the drawing (e.g. data:image\/jpeg;base64,...)')
 })
 
 export const generateStoryResponseBeatsScenesMin = 6;
@@ -31,14 +31,15 @@ export const generateStoryResponseBeatsScenesMax = 6;
 
 
 export const GenerateStoryResponse = zod.object({
-  "characterSheet": zod.string().describe('AI-generated description of the drawn character'),
+  "characterSheet": zod.string().describe('AI-generated visual description of the drawn character'),
   "beats": zod.object({
-  "storyText": zod.string().describe('The full story as a single paragraph'),
+  "storyText": zod.string().describe('The full story as a single paragraph (used for TTS)'),
   "scenes": zod.array(zod.object({
-  "sentence": zod.string().describe('A single sentence from the story'),
+  "sentence": zod.string().describe('A single sentence from the story narration'),
   "setting": zod.string().describe('A brief 5-word setting description for this scene')
 })).min(generateStoryResponseBeatsScenesMin).max(generateStoryResponseBeatsScenesMax)
-})
+}),
+  "sceneImages": zod.array(zod.string()).describe('Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene\'s setting. Empty string means the image could not be generated (fallback to drawing).\n')
 })
 
 
