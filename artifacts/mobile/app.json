@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Once Upon a Doodle",
+    "name": "Ani-Doodles",
     "slug": "mobile",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -37,8 +37,8 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Once Upon a Doodle needs your photos to use your drawings.",
-          "cameraPermission": "Once Upon a Doodle needs your camera to capture drawings."
+          "photosPermission": "Ani-Doodles needs your photos to use your drawings.",
+          "cameraPermission": "Ani-Doodles needs your camera to capture drawings."
         }
       ]
     ],

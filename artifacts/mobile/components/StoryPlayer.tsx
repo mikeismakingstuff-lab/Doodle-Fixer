@@ -277,11 +277,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   settingText: {
-    color: 'rgba(255,255,255,0.78)',
-    fontSize: 11,
-    fontWeight: '700',
+    color:         'rgba(255,255,255,0.78)',
+    fontSize:      11,
     letterSpacing: 1.4,
     textTransform: 'uppercase',
+    fontFamily:    'Nunito_700Bold',
   },
   dotsRow: {
     position: 'absolute',
@@ -334,16 +334,18 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   loadingText: {
-    color: '#a855f7',
-    fontSize: 14,
-    fontStyle: 'italic',
+    color:      '#a855f7',
+    fontSize:   14,
+    fontStyle:  'italic',
     flexShrink: 1,
+    fontFamily: 'Nunito_600SemiBold',
   },
   sentenceText: {
-    color: '#e5e7eb',
-    fontSize: 17,
-    lineHeight: 26,
-    textAlign: 'center',
+    color:      '#e5e7eb',
+    fontSize:   18,
+    lineHeight: 28,
+    textAlign:  'center',
+    fontFamily: 'Nunito_700Bold',
   },
   controlsRow: {
     flexDirection: 'row',
@@ -369,8 +371,8 @@ const styles = StyleSheet.create({
   actionPurple: { backgroundColor: '#7c3aed' },
   actionGray:   { backgroundColor: '#1f2937' },
   actionBtnText: {
-    color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '600',
+    color:      '#ffffff',
+    fontSize:   14,
+    fontFamily: 'Nunito_700Bold',
   },
 });

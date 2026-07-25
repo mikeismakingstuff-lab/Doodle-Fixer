@@ -16,6 +16,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME_COLORS, DEFAULT_THEME_COLOR } from '@/constants/themeColors';
 import DrawingCanvas from '@/components/DrawingCanvas';
+import BrandTitle from '@/components/BrandTitle';
+import WallpaperBackground from '@/components/WallpaperBackground';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 const PREVIEW_H = Math.round(SCREEN_H * 0.46);
@@ -27,19 +29,19 @@ interface Props {
 
 export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
   const insets = useSafeAreaInsets();
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [previewUri,    setPreviewUri]    = useState<string | null>(null);
   const [previewBase64, setPreviewBase64] = useState<string | null>(null);
-  const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
-  const [showDrawing, setShowDrawing] = useState(false);
+  const [themeColor,    setThemeColor]    = useState(DEFAULT_THEME_COLOR);
+  const [showDrawing,   setShowDrawing]   = useState(false);
+
+  // ── Image pickers ─────────────────────────────────────────────────────────
 
   const openCamera = async () => {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
-          'Camera Permission Needed',
-          'Please allow camera access to photograph your drawing.',
-        );
+        Alert.alert('Camera Permission Needed',
+          'Please allow camera access to photograph your drawing.');
         return;
       }
     }
@@ -60,10 +62,8 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
     if (Platform.OS !== 'web') {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert(
-          'Library Permission Needed',
-          'Please allow photo library access to select your drawing.',
-        );
+        Alert.alert('Library Permission Needed',
+          'Please allow photo library access to select your drawing.');
         return;
       }
     }
@@ -81,36 +81,39 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
   };
 
   const handleDrawingDone = (dataUrl: string) => {
-    // The canvas produces a complete data:image/png;base64,... URL
     setPreviewUri(dataUrl);
     setPreviewBase64(dataUrl);
     setShowDrawing(false);
   };
 
-  const retake = () => {
-    setPreviewUri(null);
-    setPreviewBase64(null);
-  };
+  const retake  = () => { setPreviewUri(null); setPreviewBase64(null); };
+  const submit  = () => { if (previewBase64) onCapture(previewBase64, themeColor); };
 
-  const submit = () => {
-    if (previewBase64) onCapture(previewBase64, themeColor);
-  };
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Ambient top glow */}
+
+      {/* ── Wallpaper ── */}
+      <WallpaperBackground />
+
+      {/* ── Sky-glow overlay — rich purple→teal twilight ── */}
       <LinearGradient
-        colors={['#2e0854', 'transparent']}
+        colors={['#3d1066cc', '#1a083388', 'transparent']}
         style={styles.topGlow}
         pointerEvents="none"
       />
 
-      {/* Header */}
+      {/* ── Bottom vignette ── */}
+      <LinearGradient
+        colors={['transparent', '#080818cc']}
+        style={styles.bottomVignette}
+        pointerEvents="none"
+      />
+
+      {/* ── Header ── */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.titleLine1}>Once Upon</Text>
-          <Text style={styles.titleLine2}>a Doodle</Text>
-        </View>
+        <BrandTitle fontSize={38} />
         <TouchableOpacity style={styles.demoBtn} onPress={onShowDemo} activeOpacity={0.7}>
           <Text style={styles.demoBtnText}>Engine Demo</Text>
         </TouchableOpacity>
@@ -119,23 +122,28 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
       {!previewUri ? (
         /* ── Idle state ── */
         <View style={styles.content}>
+
+          {/* Hero orb + tagline */}
           <View style={styles.heroArea}>
             <View style={styles.magicCircle}>
-              <Text style={styles.magicEmoji}>✏️</Text>
+              <Text style={styles.magicEmoji}>✨</Text>
             </View>
             <Text style={styles.subtitle}>
-              Draw a character, then bring it to life with a whimsical story!
+              Draw a creature and watch it star in its very own story!
             </Text>
           </View>
 
+          {/* Action buttons */}
           <View style={styles.buttonGroup}>
+
+            {/* Take a Photo */}
             <TouchableOpacity
               style={styles.primaryBtnWrap}
               onPress={openCamera}
               activeOpacity={0.85}
             >
               <LinearGradient colors={['#9333ea', '#7c3aed']} style={styles.primaryBtn}>
-                <Ionicons name="camera" size={24} color="#fff" />
+                <Ionicons name="camera" size={22} color="#fff" />
                 <Text style={styles.primaryBtnText}>Take a Photo</Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -146,14 +154,14 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
               <View style={styles.dividerLine} />
             </View>
 
-            {/* ── Draw a Picture ── */}
+            {/* Draw a Picture */}
             <TouchableOpacity
               style={styles.drawBtnWrap}
               onPress={() => setShowDrawing(true)}
               activeOpacity={0.85}
             >
               <LinearGradient colors={['#f59e0b', '#d97706']} style={styles.drawBtn}>
-                <Text style={styles.drawBtnEmoji}>✏️</Text>
+                <Text style={styles.drawBtnEmoji}>🖍️</Text>
                 <View>
                   <Text style={styles.drawBtnText}>Draw a Picture</Text>
                   <Text style={styles.drawBtnSub}>Use your finger!</Text>
@@ -167,6 +175,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
               <View style={styles.dividerLine} />
             </View>
 
+            {/* Choose from Library */}
             <TouchableOpacity
               style={styles.secondaryBtn}
               onPress={openLibrary}
@@ -178,10 +187,11 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
           </View>
 
           <View style={styles.tip}>
-            <Ionicons name="bulb-outline" size={14} color="#a855f7" />
+            <Text style={styles.tipIcon}>💡</Text>
             <Text style={styles.tipText}>Drawings on plain white paper work best!</Text>
           </View>
         </View>
+
       ) : (
         /* ── Preview state ── */
         <ScrollView
@@ -189,12 +199,16 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
           contentContainerStyle={[styles.previewContent, { paddingBottom: insets.bottom + 24 }]}
           showsVerticalScrollIndicator={false}
         >
-          {/* Drawing preview */}
+          {/* Preview image */}
           <View style={[styles.previewImageWrap, { height: PREVIEW_H }]}>
-            <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" />
+            <Image
+              source={{ uri: previewUri }}
+              style={styles.previewImage}
+              resizeMode="contain"
+            />
           </View>
 
-          {/* ── Story background colour picker ── */}
+          {/* Story background colour picker */}
           <View style={styles.colorSection}>
             <Text style={styles.colorLabel}>Story background</Text>
             <View style={styles.colorRow}>
@@ -207,13 +221,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
                     activeOpacity={0.8}
                     style={styles.swatchWrap}
                   >
-                    <View
-                      style={[
-                        styles.swatch,
-                        { backgroundColor: color },
-                        isSelected && styles.swatchSelected,
-                      ]}
-                    />
+                    <View style={[styles.swatch, { backgroundColor: color }, isSelected && styles.swatchSelected]} />
                     {isSelected && (
                       <View style={styles.swatchCheck}>
                         <Ionicons name="checkmark" size={10} color="#fff" />
@@ -238,11 +246,10 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
             <TouchableOpacity style={styles.storyBtnWrap} onPress={submit} activeOpacity={0.85}>
               <LinearGradient
                 colors={['#9333ea', '#ec4899']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
                 style={styles.storyBtn}
               >
-                <Text style={styles.storyBtnText}>Tell My Story</Text>
+                <Text style={styles.storyBtnText}>Tell My Story!</Text>
                 <Ionicons name="sparkles" size={18} color="#fff" />
               </LinearGradient>
             </TouchableOpacity>
@@ -250,7 +257,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
         </ScrollView>
       )}
 
-      {/* ── Drawing canvas overlay (full-screen, above everything) ── */}
+      {/* ── Drawing canvas overlay ── */}
       {showDrawing && (
         <DrawingCanvas
           onDone={handleDrawingDone}
@@ -261,46 +268,39 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#080818',
   },
+
+  // Atmosphere
   topGlow: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 250,
-    pointerEvents: 'none',
+    top: 0, left: 0, right: 0,
+    height: 280,
   },
+  bottomVignette: {
+    position: 'absolute',
+    bottom: 0, left: 0, right: 0,
+    height: 160,
+  },
+
+  // Header
   header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    paddingHorizontal: 24,
-    paddingTop: 20,
-    paddingBottom: 8,
-  },
-  titleLine1: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#e9d5ff',
-    letterSpacing: -0.5,
-    lineHeight: 38,
-  },
-  titleLine2: {
-    fontSize: 34,
-    fontWeight: '800',
-    color: '#c084fc',
-    letterSpacing: -0.5,
-    lineHeight: 38,
+    flexDirection:   'row',
+    alignItems:      'center',
+    justifyContent:  'space-between',
+    paddingHorizontal: 20,
+    paddingTop:      16,
+    paddingBottom:   6,
   },
   demoBtn: {
-    marginTop: 8,
     backgroundColor: '#1f1f3a',
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical:   6,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#2a2a4a',
@@ -308,108 +308,131 @@ const styles = StyleSheet.create({
   demoBtnText: {
     color: '#9ca3af',
     fontSize: 12,
-    fontWeight: '500',
+    fontFamily: 'Nunito_600SemiBold',
   },
 
-  // ── Idle state ─────────────────────────────────────────────────────────────
+  // ── Idle state ──────────────────────────────────────────────────────────────
   content: {
     flex: 1,
-    justifyContent: 'space-between',
+    justifyContent:  'space-between',
     paddingHorizontal: 24,
-    paddingBottom: 32,
-    paddingTop: 20,
+    paddingBottom:   28,
+    paddingTop:      16,
   },
+
+  // Hero
   heroArea: {
-    alignItems: 'center',
-    gap: 20,
-    flex: 1,
-    justifyContent: 'center',
+    alignItems:      'center',
+    gap:             18,
+    flex:            1,
+    justifyContent:  'center',
   },
   magicCircle: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    backgroundColor: '#1a0533',
-    borderWidth: 2,
-    borderColor: '#4a1178',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#9333ea',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 20,
-    elevation: 10,
+    width:  110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: '#140a2e',
+    borderWidth: 2.5,
+    borderColor:     '#5b21b6',
+    alignItems:      'center',
+    justifyContent:  'center',
+    shadowColor:     '#9333ea',
+    shadowOffset:    { width: 0, height: 0 },
+    shadowOpacity:   0.7,
+    shadowRadius:    24,
+    elevation:       12,
   },
-  magicEmoji: { fontSize: 42 },
+  magicEmoji: { fontSize: 46 },
   subtitle: {
-    color: '#9ca3af',
-    fontSize: 16,
-    lineHeight: 24,
-    textAlign: 'center',
-    maxWidth: 280,
+    color:       '#c4b5fd',
+    fontSize:    16,
+    lineHeight:  24,
+    textAlign:   'center',
+    maxWidth:    280,
+    fontFamily:  'Nunito_600SemiBold',
   },
+
+  // Buttons
   buttonGroup: { gap: 10 },
-  drawBtnWrap: {
-    borderRadius: 20,
+
+  primaryBtnWrap: {
+    borderRadius: 22,
     overflow: 'hidden',
-    shadowColor: '#f59e0b',
+    shadowColor: '#9333ea',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.35,
-    shadowRadius: 12,
+    shadowOpacity: 0.45,
+    shadowRadius:  14,
+    elevation: 7,
+  },
+  primaryBtn: {
+    flexDirection:  'row',
+    alignItems:     'center',
+    justifyContent: 'center',
+    paddingVertical: 17,
+    gap: 10,
+  },
+  primaryBtnText: {
+    color:      '#fff',
+    fontSize:   17,
+    fontFamily: 'Nunito_800ExtraBold',
+  },
+
+  drawBtnWrap: {
+    borderRadius: 22,
+    overflow: 'hidden',
+    shadowColor:   '#f59e0b',
+    shadowOffset:  { width: 0, height: 4 },
+    shadowOpacity: 0.38,
+    shadowRadius:  12,
     elevation: 6,
   },
   drawBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:  'row',
+    alignItems:     'center',
     justifyContent: 'center',
-    paddingVertical: 16,
+    paddingVertical: 15,
     gap: 12,
   },
   drawBtnEmoji: { fontSize: 26 },
-  drawBtnText: { color: '#1c1917', fontSize: 17, fontWeight: '700' },
-  drawBtnSub:  { color: '#44403c', fontSize: 12, fontWeight: '500', marginTop: 1 },
-  primaryBtnWrap: {
-    borderRadius: 20,
-    overflow: 'hidden',
-    shadowColor: '#9333ea',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 6,
-  },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 18,
-    gap: 10,
-  },
-  primaryBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  drawBtnText:  { color: '#1c1917', fontSize: 17, fontFamily: 'Nunito_800ExtraBold' },
+  drawBtnSub:   { color: '#44403c', fontSize: 12, fontFamily: 'Nunito_600SemiBold', marginTop: 1 },
+
   dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   dividerLine: { flex: 1, height: 1, backgroundColor: '#2a2a3e' },
-  dividerText: { color: '#6b7280', fontSize: 14 },
+  dividerText: { color: '#4b5563', fontSize: 14, fontFamily: 'Nunito_400Regular' },
+
   secondaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:  'row',
+    alignItems:     'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1a2e',
-    borderRadius: 20,
-    paddingVertical: 16,
+    backgroundColor: '#131326',
+    borderRadius: 22,
+    paddingVertical: 15,
     gap: 8,
     borderWidth: 1,
     borderColor: '#2a2a3e',
   },
-  secondaryBtnText: { color: '#9ca3af', fontSize: 16, fontWeight: '600' },
+  secondaryBtnText: {
+    color:      '#9ca3af',
+    fontSize:   16,
+    fontFamily: 'Nunito_700Bold',
+  },
+
   tip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:  'row',
+    alignItems:     'center',
     justifyContent: 'center',
     gap: 6,
-    marginTop: 8,
+    marginTop: 6,
   },
-  tipText: { color: '#4b5563', fontSize: 13 },
+  tipIcon: { fontSize: 14 },
+  tipText: {
+    color:      '#4b5563',
+    fontSize:   13,
+    fontFamily: 'Nunito_400Regular',
+  },
 
-  // ── Preview state ──────────────────────────────────────────────────────────
+  // ── Preview state ───────────────────────────────────────────────────────────
   previewScroll: { flex: 1 },
   previewContent: {
     paddingHorizontal: 20,
@@ -422,23 +445,21 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#7c3aed',
     backgroundColor: '#ffffff',
-    shadowColor: '#9333ea',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 16,
+    shadowColor:     '#9333ea',
+    shadowOffset:    { width: 0, height: 4 },
+    shadowOpacity:   0.4,
+    shadowRadius:    16,
     elevation: 8,
   },
   previewImage: { width: '100%', height: '100%' },
 
-  // ── Color picker ───────────────────────────────────────────────────────────
-  colorSection: {
-    gap: 10,
-  },
+  // Color picker
+  colorSection: { gap: 10 },
   colorLabel: {
-    color: '#9ca3af',
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.5,
+    color:       '#9ca3af',
+    fontSize:    12,
+    fontFamily:  'Nunito_700Bold',
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   colorRow: {
@@ -446,13 +467,9 @@ const styles = StyleSheet.create({
     gap: 10,
     flexWrap: 'wrap',
   },
-  swatchWrap: {
-    alignItems: 'center',
-    gap: 4,
-  },
+  swatchWrap: { alignItems: 'center', gap: 4 },
   swatch: {
-    width: 32,
-    height: 32,
+    width: 32, height: 32,
     borderRadius: 16,
     borderWidth: 2,
     borderColor: 'transparent',
@@ -462,58 +479,48 @@ const styles = StyleSheet.create({
     shadowColor: '#9333ea',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6,
-    shadowRadius: 6,
+    shadowRadius:  6,
     elevation: 4,
   },
-  swatchCheck: {
-    position: 'absolute',
-    top: 10,
-    left: 10,
-  },
+  swatchCheck: { position: 'absolute', top: 10, left: 10 },
   swatchLabel: {
-    color: '#4b5563',
-    fontSize: 10,
-    fontWeight: '500',
+    color:      '#4b5563',
+    fontSize:   10,
+    fontFamily: 'Nunito_600SemiBold',
   },
-  swatchLabelSelected: {
-    color: '#c084fc',
-    fontWeight: '700',
-  },
+  swatchLabelSelected: { color: '#c084fc' },
 
-  // ── Action buttons ─────────────────────────────────────────────────────────
-  previewActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
+  // Preview actions
+  previewActions: { flexDirection: 'row', gap: 12 },
   retakeBtn: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:  'row',
+    alignItems:     'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#131326',
     borderRadius: 18,
     paddingVertical: 16,
     gap: 6,
     borderWidth: 1,
     borderColor: '#2a2a3e',
   },
-  retakeBtnText: { color: '#9ca3af', fontSize: 15, fontWeight: '600' },
+  retakeBtnText: { color: '#9ca3af', fontSize: 15, fontFamily: 'Nunito_700Bold' },
   storyBtnWrap: {
     flex: 2,
     borderRadius: 18,
     overflow: 'hidden',
-    shadowColor: '#ec4899',
-    shadowOffset: { width: 0, height: 4 },
+    shadowColor:   '#ec4899',
+    shadowOffset:  { width: 0, height: 4 },
     shadowOpacity: 0.4,
-    shadowRadius: 12,
+    shadowRadius:  12,
     elevation: 6,
   },
   storyBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection:  'row',
+    alignItems:     'center',
     justifyContent: 'center',
     paddingVertical: 16,
     gap: 8,
   },
-  storyBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  storyBtnText: { color: '#fff', fontSize: 17, fontFamily: 'Nunito_800ExtraBold' },
 });
