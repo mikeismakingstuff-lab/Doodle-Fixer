@@ -35,7 +35,7 @@ export function Auth() {
         setLocation('/');
       },
       onError: (err) => {
-        toast({ title: 'Login failed', description: err.error, variant: 'destructive' });
+        toast({ title: 'Login failed', description: err.data?.error, variant: 'destructive' });
       }
     });
   };
@@ -54,7 +54,7 @@ export function Auth() {
         setLocation('/');
       },
       onError: (err) => {
-        toast({ title: 'Registration failed', description: err.error, variant: 'destructive' });
+        toast({ title: 'Registration failed', description: err.data?.error, variant: 'destructive' });
       }
     });
   };

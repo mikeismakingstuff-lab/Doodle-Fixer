@@ -118,7 +118,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
 
       {/* ── Demo button — pinned top-right ── */}
       <TouchableOpacity
-        style={[styles.demoBtn, { top: insets.top + 10 }]}
+        style={[styles.demoBtn, { top: insets.top + 44 }]}
         onPress={onShowDemo}
         activeOpacity={0.7}
       >
@@ -294,10 +294,10 @@ const styles = StyleSheet.create({
     height: 160,
   },
 
-  // Brand row — centred title just below safe-area (speaker port)
+  // Brand row — centred title below the speaker port with extra clearance
   brandRow: {
     alignItems:    'center',
-    paddingTop:    10,
+    paddingTop:    44,
     paddingBottom: 4,
   },
 
