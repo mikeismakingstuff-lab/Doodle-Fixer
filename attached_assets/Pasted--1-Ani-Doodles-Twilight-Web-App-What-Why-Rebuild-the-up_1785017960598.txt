@@ -1,0 +1,25 @@
+#1 - Ani-Doodles Twilight Web App
+What & Why
+Rebuild the uploaded Ani-Doodles site (from attached_assets/ani-doodles-repo-deploy_1785017691786.zip) as a new web artifact. Give the main body a full twilight nursery-rhyme theme (starry night gradient, glowing moon, drifting clouds, storybook touches like a cow-over-the-moon / dish-and-spoon vibe), and replace the current one-click "Subscribe" toggle with a mock e-commerce sign-in and checkout flow where a parent signs in and subscribes for $0.99/month.
+
+Done looks like
+A new web app shows the Ani-Doodles gallery: newest doodles carousel, leaderboard/voting, and upload form, matching the uploaded repo's features
+The page body has a twilight nursery-rhyme background: deep purple-to-blue gradient, twinkling stars, glowing moon, soft clouds, and playful storybook decorations
+Clicking "Subscribe ($0.99/mo)" opens a parent sign-in step (email + password, mock only) followed by a mock checkout form (card fields, plan summary showing $0.99/month) — no real payment processing
+After completing the mock checkout, the parent is shown as a subscribed member and can vote and upload doodles; unsubscribed visitors see the paywall card
+Doodles and votes persist between page reloads via a backend API with image upload support
+Out of scope
+Real payment processing (Stripe etc.) or real authentication — this is explicitly a mock-up
+Custom domain setup for ani-doodles.com (deployment/domain linking is a user action)
+Changes to the existing mobile app or API Server artifacts' current features
+Content moderation of uploaded images
+Steps
+Create the web artifact and port the client — Create a new react-vite web artifact and port the uploaded client (gallery carousel, leaderboard, voting, upload form with safety-policy checkbox, chunky Starfall-style buttons and Baloo 2 font) from the extracted repo, adapting the JSX/Tailwind code to the workspace template conventions.
+Twilight nursery-rhyme theme — Apply the twilight background across the whole body: night gradient, twinkling stars, glowing moon, floating clouds, plus nursery-rhyme storybook accents (e.g., cow jumping over the moon, sleepy stars); ensure headers, cards, and text remain readable against the dark backdrop.
+Backend for doodles — Add doodle endpoints (list sorted by points, create with image upload, vote) with persistent storage so doodles and votes survive reloads, reusing the uploaded server's data shape (title, author, image, points, createdAt).
+Mock parent sign-in and subscription checkout — Build a modal flow: parent sign-in (email/password with basic validation, mock account), then a checkout step with card number/expiry/CVC fields and a $0.99/month plan summary, ending in a success state that marks the session as subscribed; persist the subscribed state locally so it survives reloads.
+Gate member features — Keep voting and uploading behind the subscription: unsubscribed users see the "Unlock the Magic" paywall card that launches the sign-in/checkout flow; subscribed users see a member badge and upload button.
+Relevant files
+attached_assets/ani-doodles-repo-deploy_1785017691786.zip
+artifacts/api-server
+pnpm-workspace.yaml
