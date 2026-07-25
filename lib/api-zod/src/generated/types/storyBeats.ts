@@ -8,7 +8,7 @@
 import type { StoryScene } from './storyScene';
 
 export interface StoryBeats {
-  /** The full story as a single paragraph (used for TTS) */
+  /** Full story paragraph (used for TTS) */
   storyText: string;
   /**
      * @minItems 6

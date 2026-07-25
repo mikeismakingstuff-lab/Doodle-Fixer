@@ -12,17 +12,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { SCENE_STYLES, SEG_COLORS } from '@/utils/sceneStyles';
 import type { StoryResult } from '@workspace/api-client-react';
 
 const { height: SCREEN_H } = Dimensions.get('window');
+/** Image occupies the top two-thirds of the screen */
+const IMAGE_H = Math.round(SCREEN_H * (2 / 3));
 const TOTAL_SCENES = 6;
-const SCENE_HEIGHT = Math.round(SCREEN_H * 0.62);
 
 interface Props {
   originalImage: string;
   storyData: StoryResult | null;
   isGenerating: boolean;
+  themeColor: string;
   onNewStory: () => void;
   onStartOver: () => void;
 }
@@ -31,6 +32,7 @@ export default function StoryPlayer({
   originalImage,
   storyData,
   isGenerating,
+  themeColor,
   onNewStory,
   onStartOver,
 }: Props) {
@@ -44,17 +46,13 @@ export default function StoryPlayer({
   const scenesRef = useRef(scenes);
   useEffect(() => { scenesRef.current = scenes; }, [scenes]);
 
-  const currentStyle = SCENE_STYLES[currentIndex] ?? SCENE_STYLES[0];
-
-  // AI-generated image for the current scene (non-empty base64 = available)
-  const generatedImage = sceneImages[currentIndex];
-  const hasGeneratedImage = typeof generatedImage === 'string' && generatedImage.startsWith('data:');
-
+  const currentScene = scenes[currentIndex];
   const canPlay = scenes.length === TOTAL_SCENES;
-  const currentSentence =
-    scenes[currentIndex]?.sentence ??
-    storyData?.beats?.storyText?.split('.')[0] ??
-    '';
+
+  // AI-generated image for the current scene
+  const generatedImage = sceneImages[currentIndex];
+  const hasGeneratedImage =
+    typeof generatedImage === 'string' && generatedImage.startsWith('data:');
 
   // ── TTS ──────────────────────────────────────────────────────────────────
 
@@ -63,16 +61,15 @@ export default function StoryPlayer({
     setIsPlaying(false);
   }, []);
 
-  /** Speak one sentence, then advance to the next scene automatically. */
   const speakFrom = useCallback((index: number) => {
-    const currentScenes = scenesRef.current;
-    if (index >= TOTAL_SCENES || !currentScenes[index]) {
+    const s = scenesRef.current;
+    if (index >= TOTAL_SCENES || !s[index]) {
       setIsPlaying(false);
       setHasEnded(true);
       return;
     }
     setCurrentIndex(index);
-    Speech.speak(currentScenes[index].sentence, {
+    Speech.speak(s[index].sentence, {
       rate: 0.92,
       pitch: 1.1,
       language: 'en-US',
@@ -90,7 +87,6 @@ export default function StoryPlayer({
     setHasEnded(false);
   }, [storyData]);
 
-  // Clean up on unmount
   useEffect(() => () => { Speech.stop(); }, []);
 
   const togglePlay = () => {
@@ -114,79 +110,60 @@ export default function StoryPlayer({
   // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: themeColor }]}>
 
-      {/* ── Scene visual ── */}
-      <View style={[styles.sceneWrapper, { height: SCENE_HEIGHT }]}>
+      {/* ══ Image area — top 2/3 ══════════════════════════════════════════ */}
+      <View style={[styles.imageArea, { height: IMAGE_H }]}>
 
         {hasGeneratedImage ? (
-          /* ── AI-generated scene illustration ── */
-          <>
-            <Image
-              source={{ uri: generatedImage }}
-              style={styles.sceneImageFull}
-              resizeMode="cover"
-            />
-            {/* Light vignette so labels stay legible */}
-            <LinearGradient
-              colors={['rgba(0,0,0,0.45)', 'transparent']}
-              style={styles.topVignette}
-              pointerEvents="none"
-            />
-            <LinearGradient
-              colors={['transparent', 'rgba(0,0,0,0.65)']}
-              style={styles.bottomVignette}
-              pointerEvents="none"
-            />
-            {/* Subtle colour tint for mood continuity */}
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: currentStyle.overlayColor }]}
-              pointerEvents="none"
-            />
-          </>
+          <Image
+            source={{ uri: generatedImage }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+          />
         ) : (
-          /* ── Fallback: original drawing + gradient scene backdrop ── */
           <>
-            <LinearGradient
-              colors={currentStyle.gradientColors}
-              style={StyleSheet.absoluteFill}
-            />
+            {/* Static theme-colored background for the drawing */}
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: themeColor }]} />
             <Image
               source={{ uri: originalImage }}
-              style={styles.drawingImage}
+              style={StyleSheet.absoluteFill}
               resizeMode="contain"
-            />
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: currentStyle.overlayColor }]}
-              pointerEvents="none"
-            />
-            <LinearGradient
-              colors={['rgba(0,0,0,0.55)', 'transparent']}
-              style={styles.topVignette}
-              pointerEvents="none"
-            />
-            <LinearGradient
-              colors={['transparent', 'rgba(0,0,0,0.75)']}
-              style={styles.bottomVignette}
-              pointerEvents="none"
             />
           </>
         )}
 
-        {/* Scene label */}
-        <View style={[styles.sceneLabel, { top: insets.top + 14 }]} pointerEvents="none">
-          <Text style={styles.sceneLabelText}>{currentStyle.label}</Text>
-        </View>
+        {/* Top vignette — keeps the scene label legible */}
+        <LinearGradient
+          colors={['rgba(0,0,0,0.55)', 'transparent']}
+          style={styles.topVignette}
+          pointerEvents="none"
+        />
 
-        {/* Scene dot navigator */}
+        {/* Bottom fade — image dissolves seamlessly into the text panel */}
+        <LinearGradient
+          colors={['transparent', themeColor]}
+          style={styles.bottomFade}
+          pointerEvents="none"
+        />
+
+        {/* Scene setting label (top-centre) */}
+        {currentScene?.setting ? (
+          <View style={[styles.settingLabel, { top: insets.top + 14 }]} pointerEvents="none">
+            <Text style={styles.settingText} numberOfLines={1}>
+              {currentScene.setting}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Scene dot navigator (bottom of image, above the fade) */}
         <View style={styles.dotsRow}>
           {Array.from({ length: TOTAL_SCENES }).map((_, i) => (
-            <TouchableOpacity key={i} onPress={() => goToScene(i)} hitSlop={8}>
+            <TouchableOpacity key={i} onPress={() => goToScene(i)} hitSlop={10}>
               <View
                 style={[
                   styles.dot,
-                  { backgroundColor: SEG_COLORS[i] },
-                  i === currentIndex && styles.dotActive,
+                  i === currentIndex ? styles.dotActive : styles.dotInactive,
                 ]}
               />
             </TouchableOpacity>
@@ -202,27 +179,29 @@ export default function StoryPlayer({
         )}
       </View>
 
-      {/* ── Controls panel ── */}
+      {/* ══ Text panel — bottom 1/3 ══════════════════════════════════════ */}
       <View style={[styles.panel, { paddingBottom: insets.bottom + 16 }]}>
 
-        {/* Sentence / loading */}
+        {/* Sentence / loading indicator */}
         <View style={styles.sentenceBox}>
           {isGenerating ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color="#a855f7" size="small" />
-              <Text style={styles.loadingText}>Creating your story and illustrations…</Text>
+              <Text style={styles.loadingText}>
+                Creating your story and illustrations…
+              </Text>
             </View>
           ) : (
             <Text style={styles.sentenceText} numberOfLines={3}>
-              {currentSentence || '—'}
+              {currentScene?.sentence ?? '—'}
             </Text>
           )}
         </View>
 
-        {/* Playback row */}
-        <View style={styles.playbackRow}>
+        {/* Playback controls */}
+        <View style={styles.controlsRow}>
           <TouchableOpacity
-            style={[styles.playBtn, (!canPlay || isGenerating) && styles.btnDisabled]}
+            style={[styles.playBtn, (!canPlay || isGenerating) && styles.disabled]}
             onPress={togglePlay}
             disabled={!canPlay || isGenerating}
             activeOpacity={0.8}
@@ -235,7 +214,7 @@ export default function StoryPlayer({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnPurple, isGenerating && styles.btnDisabled]}
+            style={[styles.actionBtn, styles.actionPurple, isGenerating && styles.disabled]}
             onPress={onNewStory}
             disabled={isGenerating}
             activeOpacity={0.8}
@@ -244,7 +223,7 @@ export default function StoryPlayer({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnGray]}
+            style={[styles.actionBtn, styles.actionGray]}
             onPress={() => { stopSpeech(); onStartOver(); }}
             activeOpacity={0.8}
           >
@@ -259,80 +238,71 @@ export default function StoryPlayer({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0a',
   },
-  sceneWrapper: {
+
+  // ── Image area ────────────────────────────────────────────────────────────
+  imageArea: {
+    width: '100%',
     overflow: 'hidden',
   },
-
-  // Generated scene image — fills the frame
-  sceneImageFull: {
-    width: '100%',
-    height: '100%',
-  },
-
-  // Fallback: original drawing centered on gradient
-  drawingImage: {
-    width: '100%',
-    height: '100%',
-  },
-
   topVignette: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    height: 130,
+    height: 110,
   },
-  bottomVignette: {
+  /** Covers the bottom ~30 % of the image frame and fades to themeColor */
+  bottomFade: {
     position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    height: 130,
+    height: Math.round(IMAGE_H * 0.32),
   },
-  sceneLabel: {
+  settingLabel: {
     position: 'absolute',
-    left: 0,
-    right: 0,
+    left: 20,
+    right: 20,
     alignItems: 'center',
   },
-  sceneLabelText: {
-    color: 'rgba(255,255,255,0.8)',
+  settingText: {
+    color: 'rgba(255,255,255,0.75)',
     fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1.5,
+    letterSpacing: 1.4,
     textTransform: 'uppercase',
   },
   dotsRow: {
     position: 'absolute',
-    bottom: 18,
+    bottom: 20,
     left: 0,
     right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
+    alignItems: 'center',
     gap: 6,
   },
   dot: {
-    width: 7,
     height: 7,
     borderRadius: 3.5,
-    opacity: 0.4,
   },
   dotActive: {
     width: 22,
-    height: 7,
-    borderRadius: 3.5,
-    opacity: 1,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+  },
+  dotInactive: {
+    width: 7,
+    backgroundColor: 'rgba(255,255,255,0.28)',
   },
   illustratingBadge: {
     position: 'absolute',
-    bottom: 40,
+    bottom: 44,
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.5)',
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 20,
@@ -342,11 +312,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+
+  // ── Text panel ────────────────────────────────────────────────────────────
   panel: {
     flex: 1,
     paddingHorizontal: 20,
-    paddingTop: 18,
-    gap: 14,
+    paddingTop: 12,
+    gap: 12,
   },
   sentenceBox: {
     flex: 1,
@@ -370,7 +342,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     textAlign: 'center',
   },
-  playbackRow: {
+  controlsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -383,26 +355,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
-    shadowColor: '#fff',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 4,
   },
-  btnDisabled: {
+  disabled: {
     opacity: 0.35,
   },
   actionBtn: {
     flex: 1,
-    paddingVertical: 13,
+    paddingVertical: 14,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionBtnPurple: {
+  actionPurple: {
     backgroundColor: '#7c3aed',
   },
-  actionBtnGray: {
+  actionGray: {
     backgroundColor: '#1f2937',
   },
   actionBtnText: {

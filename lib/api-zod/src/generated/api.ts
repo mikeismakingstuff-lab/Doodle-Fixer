@@ -9,7 +9,6 @@ import * as zod from 'zod';
 
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -18,11 +17,12 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * Accepts a base64 image of a child's drawing. Returns a 6-scene story with narration text and AI-generated scene illustrations that place the character in each story moment.
- * @summary Generate story and scene illustrations from a drawing
+ * First call: omit `clarification`. If the model is < 50% confident about what it sees, the response has `needsClarification: true` and contains a friendly multiple-choice question with options. Re-call with the user's chosen `clarification` string to proceed to full story generation. When `needsClarification: false` the response contains the full story, scene beats, and AI-generated scene illustrations.
+ * @summary Analyze drawing, optionally clarify, then generate story + illustrations
  */
 export const GenerateStoryBody = zod.object({
-  "image": zod.string().describe('Base64 data URL of the drawing (e.g. data:image\/jpeg;base64,...)')
+  "image": zod.string().describe('Base64 data URL of the drawing (e.g. data:image\/jpeg;base64,…)'),
+  "clarification": zod.string().optional().describe('User\'s answer to the clarification question (e.g. \"Horse\"). Omit on the first call; include on the follow-up call.\n')
 })
 
 export const generateStoryResponseBeatsScenesMin = 6;
@@ -31,15 +31,18 @@ export const generateStoryResponseBeatsScenesMax = 6;
 
 
 export const GenerateStoryResponse = zod.object({
-  "characterSheet": zod.string().describe('AI-generated visual description of the drawn character'),
+  "needsClarification": zod.boolean().describe('true when the model needs the user to identify the character'),
+  "clarificationQuestion": zod.string().optional().describe('Friendly question to display to the user'),
+  "clarificationOptions": zod.array(zod.string()).optional().describe('Multiple-choice answers (A\/B\/C\/D…) for the user to pick from'),
+  "characterSheet": zod.string().optional().describe('AI-generated visual description of the drawn character'),
   "beats": zod.object({
-  "storyText": zod.string().describe('The full story as a single paragraph (used for TTS)'),
+  "storyText": zod.string().describe('Full story paragraph (used for TTS)'),
   "scenes": zod.array(zod.object({
-  "sentence": zod.string().describe('A single sentence from the story narration'),
-  "setting": zod.string().describe('A brief 5-word setting description for this scene')
+  "sentence": zod.string().describe('One narrative sentence for this scene'),
+  "setting": zod.string().describe('Brief 5-word setting description used as the scene label')
 })).min(generateStoryResponseBeatsScenesMin).max(generateStoryResponseBeatsScenesMax)
-}),
-  "sceneImages": zod.array(zod.string()).describe('Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene\'s setting. Empty string means the image could not be generated (fallback to drawing).\n')
-})
+}).optional(),
+  "sceneImages": zod.array(zod.string()).optional().describe('6 base64 data URLs, one per scene (empty string = generation failed, client falls back to displaying the original drawing).\n')
+}).describe('Discriminated by `needsClarification`. When true: only clarificationQuestion and clarificationOptions are present. When false: characterSheet, beats, and sceneImages are present.\n')
 
 

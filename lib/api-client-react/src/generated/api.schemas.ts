@@ -10,19 +10,21 @@ export interface HealthStatus {
 }
 
 export interface GenerateStoryRequest {
-  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...) */
+  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,…) */
   image: string;
+  /** User's answer to the clarification question (e.g. "Horse"). Omit on the first call; include on the follow-up call. */
+  clarification?: string;
 }
 
 export interface StoryScene {
-  /** A single sentence from the story narration */
+  /** One narrative sentence for this scene */
   sentence: string;
-  /** A brief 5-word setting description for this scene */
+  /** Brief 5-word setting description used as the scene label */
   setting: string;
 }
 
 export interface StoryBeats {
-  /** The full story as a single paragraph (used for TTS) */
+  /** Full story paragraph (used for TTS) */
   storyText: string;
   /**
      * @minItems 6
@@ -31,12 +33,21 @@ export interface StoryBeats {
   scenes: StoryScene[];
 }
 
+/**
+ * Discriminated by `needsClarification`. When true: only clarificationQuestion and clarificationOptions are present. When false: characterSheet, beats, and sceneImages are present.
+ */
 export interface StoryResult {
+  /** true when the model needs the user to identify the character */
+  needsClarification: boolean;
+  /** Friendly question to display to the user */
+  clarificationQuestion?: string;
+  /** Multiple-choice answers (A/B/C/D…) for the user to pick from */
+  clarificationOptions?: string[];
   /** AI-generated visual description of the drawn character */
-  characterSheet: string;
-  beats: StoryBeats;
-  /** Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene's setting. Empty string means the image could not be generated (fallback to drawing). */
-  sceneImages: string[];
+  characterSheet?: string;
+  beats?: StoryBeats;
+  /** 6 base64 data URLs, one per scene (empty string = generation failed, client falls back to displaying the original drawing). */
+  sceneImages?: string[];
 }
 
 export interface ErrorResponse {

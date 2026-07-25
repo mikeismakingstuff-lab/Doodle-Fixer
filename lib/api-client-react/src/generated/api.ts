@@ -62,7 +62,6 @@ export const getHealthCheckUrl = () => {
 }
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const healthCheck = async ( options?: RequestInit): Promise<HealthStatus> => {
@@ -140,8 +139,8 @@ export const getGenerateStoryUrl = () => {
 }
 
 /**
- * Accepts a base64 image of a child's drawing. Returns a 6-scene story with narration text and AI-generated scene illustrations that place the character in each story moment.
- * @summary Generate story and scene illustrations from a drawing
+ * First call: omit `clarification`. If the model is < 50% confident about what it sees, the response has `needsClarification: true` and contains a friendly multiple-choice question with options. Re-call with the user's chosen `clarification` string to proceed to full story generation. When `needsClarification: false` the response contains the full story, scene beats, and AI-generated scene illustrations.
+ * @summary Analyze drawing, optionally clarify, then generate story + illustrations
  */
 export const generateStory = async (generateStoryRequest: GenerateStoryRequest, options?: RequestInit): Promise<StoryResult> => {
 
@@ -190,7 +189,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateStoryMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Generate story and scene illustrations from a drawing
+ * @summary Analyze drawing, optionally clarify, then generate story + illustrations
  */
 export const useGenerateStory = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateStory>>, TError,{data: BodyType<GenerateStoryRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}

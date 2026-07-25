@@ -18,7 +18,6 @@ paths:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -30,11 +29,14 @@ paths:
     post:
       operationId: generateStory
       tags: [story]
-      summary: Generate story and scene illustrations from a drawing
+      summary: Analyze drawing, optionally clarify, then generate story + illustrations
       description: >
-        Accepts a base64 image of a child's drawing.
-        Returns a 6-scene story with narration text and AI-generated
-        scene illustrations that place the character in each story moment.
+        First call: omit `clarification`. If the model is < 50% confident about
+        what it sees, the response has `needsClarification: true` and contains a
+        friendly multiple-choice question with options. Re-call with the user's
+        chosen `clarification` string to proceed to full story generation.
+        When `needsClarification: false` the response contains the full story,
+        scene beats, and AI-generated scene illustrations.
       requestBody:
         required: true
         content:
@@ -43,7 +45,7 @@ paths:
               $ref: "#/components/schemas/GenerateStoryRequest"
       responses:
         "200":
-          description: Story and illustrations generated successfully
+          description: Either a clarification question or a complete story result
           content:
             application/json:
               schema:
@@ -67,46 +69,66 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
+
     GenerateStoryRequest:
       type: object
       properties:
         image:
           type: string
-          description: Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...)
-      required:
-        - image
+          description: Base64 data URL of the drawing (e.g. data:image/jpeg;base64,…)
+        clarification:
+          type: string
+          description: >
+            User's answer to the clarification question (e.g. "Horse").
+            Omit on the first call; include on the follow-up call.
+      required: [image]
+
     StoryScene:
       type: object
       properties:
         sentence:
           type: string
-          description: A single sentence from the story narration
+          description: One narrative sentence for this scene
         setting:
           type: string
-          description: A brief 5-word setting description for this scene
-      required:
-        - sentence
-        - setting
+          description: Brief 5-word setting description used as the scene label
+      required: [sentence, setting]
+
     StoryBeats:
       type: object
       properties:
         storyText:
           type: string
-          description: The full story as a single paragraph (used for TTS)
+          description: Full story paragraph (used for TTS)
         scenes:
           type: array
           items:
             $ref: "#/components/schemas/StoryScene"
           minItems: 6
           maxItems: 6
-      required:
-        - storyText
-        - scenes
+      required: [storyText, scenes]
+
     StoryResult:
       type: object
+      description: >
+        Discriminated by `needsClarification`.
+        When true: only clarificationQuestion and clarificationOptions are present.
+        When false: characterSheet, beats, and sceneImages are present.
       properties:
+        needsClarification:
+          type: boolean
+          description: true when the model needs the user to identify the character
+        # ── Clarification fields (needsClarification = true) ─────────────────
+        clarificationQuestion:
+          type: string
+          description: Friendly question to display to the user
+        clarificationOptions:
+          type: array
+          items:
+            type: string
+          description: Multiple-choice answers (A/B/C/D…) for the user to pick from
+        # ── Story fields (needsClarification = false) ────────────────────────
         characterSheet:
           type: string
           description: AI-generated visual description of the drawn character
@@ -117,17 +139,13 @@ components:
           items:
             type: string
           description: >
-            Array of 6 base64 data URLs, one per scene.
-            Each image shows the character in that scene's setting.
-            Empty string means the image could not be generated (fallback to drawing).
-      required:
-        - characterSheet
-        - beats
-        - sceneImages
+            6 base64 data URLs, one per scene (empty string = generation failed,
+            client falls back to displaying the original drawing).
+      required: [needsClarification]
+
     ErrorResponse:
       type: object
       properties:
         error:
           type: string
-      required:
-        - error
+      required: [error]

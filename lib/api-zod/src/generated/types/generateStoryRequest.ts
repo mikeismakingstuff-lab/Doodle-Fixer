@@ -7,6 +7,8 @@
  */
 
 export interface GenerateStoryRequest {
-  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,...) */
+  /** Base64 data URL of the drawing (e.g. data:image/jpeg;base64,…) */
   image: string;
+  /** User's answer to the clarification question (e.g. "Horse"). Omit on the first call; include on the follow-up call. */
+  clarification?: string;
 }

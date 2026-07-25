@@ -7,10 +7,19 @@
  */
 import type { StoryBeats } from './storyBeats';
 
+/**
+ * Discriminated by `needsClarification`. When true: only clarificationQuestion and clarificationOptions are present. When false: characterSheet, beats, and sceneImages are present.
+ */
 export interface StoryResult {
+  /** true when the model needs the user to identify the character */
+  needsClarification: boolean;
+  /** Friendly question to display to the user */
+  clarificationQuestion?: string;
+  /** Multiple-choice answers (A/B/C/D…) for the user to pick from */
+  clarificationOptions?: string[];
   /** AI-generated visual description of the drawn character */
-  characterSheet: string;
-  beats: StoryBeats;
-  /** Array of 6 base64 data URLs, one per scene. Each image shows the character in that scene's setting. Empty string means the image could not be generated (fallback to drawing). */
-  sceneImages: string[];
+  characterSheet?: string;
+  beats?: StoryBeats;
+  /** 6 base64 data URLs, one per scene (empty string = generation failed, client falls back to displaying the original drawing). */
+  sceneImages?: string[];
 }

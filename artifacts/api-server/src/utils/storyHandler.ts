@@ -1,15 +1,19 @@
 /**
- * AI handler: vision → story → scene illustrations.
+ * AI pipeline: vision → confidence check → story → scene illustrations.
  *
- * Fallback chain:
- *   1. HuggingFace Inference API (free tier, needs HF_API_KEY env var)
- *   2. Deterministic template — always works, no network required
+ * Fallback chain (each step):
+ *   1. HuggingFace Inference API  (free tier — needs HF_API_KEY env var)
+ *   2. Deterministic template     (always works, no network required)
  *
- * Image generation uses SD 2.1 with the character description + scene setting
- * as the prompt, giving visual continuity across all 6 scenes.
+ * Confidence check uses BLIP-VQA.  If the top answer scores < 50 % the route
+ * returns a clarification question so the user can identify their character.
  */
 
 const HF_BASE = 'https://api-inference.huggingface.co';
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -23,7 +27,15 @@ export interface StoryBeats {
   scenes: StoryScene[];
 }
 
-// ── Character Vision ──────────────────────────────────────────────────────────
+export interface ConfidenceResult {
+  confident: boolean;
+  /** Friendly question to show the user (empty when confident) */
+  question: string;
+  /** Multiple-choice options (empty when confident) */
+  candidates: string[];
+}
+
+// ── Character Vision (BLIP captioning) ───────────────────────────────────────
 
 export async function getCharacterSheet(base64Image: string): Promise<string> {
   const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
@@ -57,19 +69,95 @@ export async function getCharacterSheet(base64Image: string): Promise<string> {
     }
   }
 
-  return 'A charming hand-drawn character with colorful crayon details, children\'s artwork style';
+  return "A charming hand-drawn character with colorful crayon details, children's artwork style";
 }
 
-// ── Story Generation ──────────────────────────────────────────────────────────
+// ── Confidence Check (BLIP-VQA) ───────────────────────────────────────────────
+
+const ANIMAL_TERMS = new Set([
+  'dog', 'cat', 'horse', 'bird', 'rabbit', 'fish', 'bear', 'lion', 'tiger',
+  'elephant', 'pig', 'cow', 'sheep', 'goat', 'duck', 'frog', 'snake', 'turtle',
+  'mouse', 'rat', 'chicken', 'owl', 'fox', 'wolf', 'deer', 'monkey', 'giraffe',
+  'zebra', 'penguin', 'parrot', 'hamster', 'guinea', 'bunny', 'pony', 'donkey',
+]);
+
+/**
+ * Ask BLIP-VQA "What is the main character?" and check if the top answer scores
+ * below 50%.  Returns confident=true when there is no HF key (skips clarification).
+ */
+export async function analyzeImageConfidence(
+  base64Image: string,
+): Promise<ConfidenceResult> {
+  const hfKey = process.env['HF_API_KEY'];
+  if (!hfKey) return { confident: true, question: '', candidates: [] };
+
+  const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
+
+  try {
+    const res = await fetch(
+      `${HF_BASE}/models/Salesforce/blip-vqa-base`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${hfKey}`,
+          'Content-Type': 'application/json',
+          'X-Wait-For-Model': 'true',
+        },
+        body: JSON.stringify({
+          inputs: {
+            question: 'What is the main character or creature in this picture?',
+            image: base64Data,
+          },
+        }),
+        signal: AbortSignal.timeout(25000),
+      },
+    );
+
+    if (!res.ok) return { confident: true, question: '', candidates: [] };
+
+    const data = (await res.json()) as Array<{ score: number; answer: string }>;
+    if (!Array.isArray(data) || data.length === 0) {
+      return { confident: true, question: '', candidates: [] };
+    }
+
+    const topScore = data[0]?.score ?? 1;
+
+    // Model is confident enough — proceed without asking
+    if (topScore >= 0.5) return { confident: true, question: '', candidates: [] };
+
+    // Low confidence — build a friendly multiple-choice question
+    const top4 = data.slice(0, 4).map((d) => capitalize(d.answer));
+    const isAnimalContext = top4.some((c) =>
+      ANIMAL_TERMS.has(c.toLowerCase()),
+    );
+    const subjectWord = isAnimalContext ? 'animal' : 'character or creature';
+
+    // Ensure we always have at least 3 options; pad with a generic fallback
+    const candidates = [...top4];
+    while (candidates.length < 3) candidates.push('Something else…');
+    if (!candidates.includes('Something else…')) candidates.push('Something else…');
+
+    return {
+      confident: false,
+      question: `What kind of ${subjectWord} is in your drawing?`,
+      candidates,
+    };
+  } catch {
+    // Network error or model error — don't block story generation
+    return { confident: true, question: '', candidates: [] };
+  }
+}
+
+// ── Story Generation (Mistral-7B) ─────────────────────────────────────────────
 
 function buildStoryPrompt(characterSheet: string): string {
-  return `You are a creative storyteller for children aged 4-8.
+  return `You are a creative storyteller for children aged 4–8.
 A child drew this character: "${characterSheet}"
 
-Write a short whimsical story (about 100 words) and split it into exactly 6 sentences.
-For each sentence, give a brief 5-word setting description.
+Write a short whimsical story (~100 words) split into exactly 6 sentences.
+For each sentence give a brief 5-word setting description.
 
-Return ONLY this JSON (no commentary):
+Return ONLY valid JSON (no commentary):
 {
   "storyText": "Full story as one paragraph.",
   "scenes": [
@@ -101,12 +189,12 @@ function templateStory(characterSheet: string): StoryBeats {
   return {
     storyText: `Once upon a time, ${name} set off on a grand adventure. They skipped through an enchanted forest full of singing birds. At the edge of the woods, a friendly dragon offered them a ride. Together they soared over sparkling rivers and rainbow mountains. They found a magical village where everyone danced and laughed. ${name} returned home tired, happy, and full of wonder.`,
     scenes: [
-      { sentence: `${name} set off on a grand adventure.`, setting: 'sunlit meadow at dawn' },
-      { sentence: 'They skipped through an enchanted forest.', setting: 'glowing forest, singing birds' },
+      { sentence: `Once upon a time, ${name} set off on a grand adventure.`, setting: 'sunlit meadow at dawn' },
+      { sentence: 'They skipped through an enchanted forest full of singing birds.', setting: 'glowing forest, singing birds' },
       { sentence: 'A friendly dragon offered them a ride.', setting: 'hilltop, dragon landing' },
-      { sentence: 'They soared over sparkling rivers and mountains.', setting: 'sky view, rainbow mountains' },
-      { sentence: 'They found a magical dancing village.', setting: 'festive village, lantern lights' },
-      { sentence: 'They returned home full of wonder.', setting: 'cosy cottage, golden sunset' },
+      { sentence: 'Together they soared over sparkling rivers and mountains.', setting: 'sky view, rainbow mountains' },
+      { sentence: 'They found a magical village where everyone danced and laughed.', setting: 'festive village, lantern lights' },
+      { sentence: 'They returned home tired, happy, and full of wonder.', setting: 'cosy cottage, golden sunset' },
     ],
   };
 }
@@ -127,7 +215,11 @@ export async function generateStoryBeats(characterSheet: string): Promise<StoryB
           },
           body: JSON.stringify({
             inputs: `<s>[INST] ${buildStoryPrompt(characterSheet)} [/INST]`,
-            parameters: { max_new_tokens: 600, temperature: 0.8, return_full_text: false },
+            parameters: {
+              max_new_tokens: 600,
+              temperature: 0.8,
+              return_full_text: false,
+            },
           }),
           signal: AbortSignal.timeout(50000),
         },
@@ -155,26 +247,20 @@ export async function generateStoryBeats(characterSheet: string): Promise<StoryB
   return templateStory(characterSheet);
 }
 
-// ── Scene Image Generation ────────────────────────────────────────────────────
+// ── Scene Image Generation (Stable Diffusion 2.1) ────────────────────────────
 
 /**
- * Generates 6 unique scene illustrations using the character description as
- * the avatar source and each scene's setting as the compositional prompt.
- * All 6 requests fire in parallel for minimum total wait time.
- *
- * Returns an array of 6 base64 data URLs. Empty string means generation failed
- * for that scene — the client should fall back to displaying the original drawing.
+ * Generates 6 unique scene illustrations in parallel.
+ * Character description anchors visual identity; scene setting drives composition.
+ * Returns empty string for any scene where generation failed (client falls back).
  */
 export async function generateSceneImages(
   characterSheet: string,
   scenes: StoryScene[],
 ): Promise<string[]> {
   const hfKey = process.env['HF_API_KEY'];
-
-  // Without an HF key, skip generation — client handles the fallback.
   if (!hfKey) return scenes.map(() => '');
 
-  // Use SD 2.1 — reliable, always warm on HF, produces good storybook art.
   const MODEL = 'stabilityai/stable-diffusion-2-1';
 
   const buildPrompt = (scene: StoryScene): string =>
@@ -199,7 +285,6 @@ export async function generateSceneImages(
         headers: {
           Authorization: `Bearer ${hfKey}`,
           'Content-Type': 'application/json',
-          // Wait for model to load if it's cold-starting (avoids 503 errors)
           'X-Wait-For-Model': 'true',
         },
         body: JSON.stringify({
@@ -207,12 +292,10 @@ export async function generateSceneImages(
           parameters: {
             num_inference_steps: 25,
             guidance_scale: 7.5,
-            // 768×768 for crisper storybook illustrations
             width: 768,
             height: 768,
           },
         }),
-        // 90s covers model cold-start + generation time
         signal: AbortSignal.timeout(90000),
       });
 
@@ -236,6 +319,5 @@ export async function generateSceneImages(
     }
   };
 
-  // Fire all 6 in parallel — total time ≈ slowest single image, not sum.
   return Promise.all(scenes.map((scene) => generateOne(scene)));
 }

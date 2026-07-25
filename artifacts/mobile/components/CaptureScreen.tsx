@@ -1,30 +1,34 @@
 import React, { useState } from 'react';
 import {
-  View,
+  Alert,
+  Dimensions,
+  Image,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TouchableOpacity,
-  StyleSheet,
-  Image,
-  Alert,
-  Platform,
-  Dimensions,
+  View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { THEME_COLORS, DEFAULT_THEME_COLOR } from '@/constants/themeColors';
 
 const { height: SCREEN_H } = Dimensions.get('window');
+const PREVIEW_H = Math.round(SCREEN_H * 0.46);
 
 interface Props {
-  onCapture: (imageBase64: string) => void;
+  onCapture: (imageBase64: string, themeColor: string) => void;
   onShowDemo: () => void;
 }
 
 export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
+  const insets = useSafeAreaInsets();
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [previewBase64, setPreviewBase64] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
+  const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
 
   const openCamera = async () => {
     if (Platform.OS !== 'web') {
@@ -52,8 +56,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
 
   const openLibrary = async () => {
     if (Platform.OS !== 'web') {
-      const { status } =
-        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (status !== 'granted') {
         Alert.alert(
           'Library Permission Needed',
@@ -75,18 +78,18 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
     }
   };
 
-  const submit = () => {
-    if (previewBase64) onCapture(previewBase64);
-  };
-
   const retake = () => {
     setPreviewUri(null);
     setPreviewBase64(null);
   };
 
+  const submit = () => {
+    if (previewBase64) onCapture(previewBase64, themeColor);
+  };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      {/* Ambient top gradient */}
+      {/* Ambient top glow */}
       <LinearGradient
         colors={['#2e0854', 'transparent']}
         style={styles.topGlow}
@@ -104,8 +107,8 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
         </TouchableOpacity>
       </View>
 
-      {/* Main content */}
       {!previewUri ? (
+        /* ── Idle state ── */
         <View style={styles.content}>
           <View style={styles.heroArea}>
             <View style={styles.magicCircle}>
@@ -122,10 +125,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
               onPress={openCamera}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={['#9333ea', '#7c3aed']}
-                style={styles.primaryBtn}
-              >
+              <LinearGradient colors={['#9333ea', '#7c3aed']} style={styles.primaryBtn}>
                 <Ionicons name="camera" size={24} color="#fff" />
                 <Text style={styles.primaryBtnText}>Take a Photo</Text>
               </LinearGradient>
@@ -149,35 +149,63 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
 
           <View style={styles.tip}>
             <Ionicons name="bulb-outline" size={14} color="#a855f7" />
-            <Text style={styles.tipText}>
-              Drawings on plain white paper work best!
-            </Text>
+            <Text style={styles.tipText}>Drawings on plain white paper work best!</Text>
           </View>
         </View>
       ) : (
-        <View style={styles.previewContainer}>
-          <View style={styles.previewImageWrap}>
-            <Image
-              source={{ uri: previewUri }}
-              style={styles.previewImage}
-              resizeMode="contain"
-            />
+        /* ── Preview state ── */
+        <ScrollView
+          style={styles.previewScroll}
+          contentContainerStyle={[styles.previewContent, { paddingBottom: insets.bottom + 24 }]}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Drawing preview */}
+          <View style={[styles.previewImageWrap, { height: PREVIEW_H }]}>
+            <Image source={{ uri: previewUri }} style={styles.previewImage} resizeMode="contain" />
           </View>
+
+          {/* ── Story background colour picker ── */}
+          <View style={styles.colorSection}>
+            <Text style={styles.colorLabel}>Story background</Text>
+            <View style={styles.colorRow}>
+              {THEME_COLORS.map(({ color, label }) => {
+                const isSelected = themeColor === color;
+                return (
+                  <TouchableOpacity
+                    key={color}
+                    onPress={() => setThemeColor(color)}
+                    activeOpacity={0.8}
+                    style={styles.swatchWrap}
+                  >
+                    <View
+                      style={[
+                        styles.swatch,
+                        { backgroundColor: color },
+                        isSelected && styles.swatchSelected,
+                      ]}
+                    />
+                    {isSelected && (
+                      <View style={styles.swatchCheck}>
+                        <Ionicons name="checkmark" size={10} color="#fff" />
+                      </View>
+                    )}
+                    <Text style={[styles.swatchLabel, isSelected && styles.swatchLabelSelected]}>
+                      {label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          {/* Action buttons */}
           <View style={styles.previewActions}>
-            <TouchableOpacity
-              style={styles.retakeBtn}
-              onPress={retake}
-              activeOpacity={0.8}
-            >
+            <TouchableOpacity style={styles.retakeBtn} onPress={retake} activeOpacity={0.8}>
               <Ionicons name="arrow-back" size={18} color="#9ca3af" />
               <Text style={styles.retakeBtnText}>Retake</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.storyBtnWrap}
-              onPress={submit}
-              activeOpacity={0.85}
-            >
+            <TouchableOpacity style={styles.storyBtnWrap} onPress={submit} activeOpacity={0.85}>
               <LinearGradient
                 colors={['#9333ea', '#ec4899']}
                 start={{ x: 0, y: 0 }}
@@ -189,7 +217,7 @@ export default function CaptureScreen({ onCapture, onShowDemo }: Props) {
               </LinearGradient>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       )}
     </View>
   );
@@ -244,6 +272,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '500',
   },
+
+  // ── Idle state ─────────────────────────────────────────────────────────────
   content: {
     flex: 1,
     justifyContent: 'space-between',
@@ -272,9 +302,7 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 10,
   },
-  magicEmoji: {
-    fontSize: 42,
-  },
+  magicEmoji: { fontSize: 42 },
   subtitle: {
     color: '#9ca3af',
     fontSize: 16,
@@ -282,9 +310,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     maxWidth: 280,
   },
-  buttonGroup: {
-    gap: 12,
-  },
+  buttonGroup: { gap: 12 },
   primaryBtnWrap: {
     borderRadius: 20,
     overflow: 'hidden',
@@ -301,25 +327,10 @@ const styles = StyleSheet.create({
     paddingVertical: 18,
     gap: 10,
   },
-  primaryBtnText: {
-    color: '#ffffff',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#2a2a3e',
-  },
-  dividerText: {
-    color: '#6b7280',
-    fontSize: 14,
-  },
+  primaryBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  dividerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: '#2a2a3e' },
+  dividerText: { color: '#6b7280', fontSize: 14 },
   secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -331,11 +342,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2a2a3e',
   },
-  secondaryBtnText: {
-    color: '#9ca3af',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  secondaryBtnText: { color: '#9ca3af', fontSize: 16, fontWeight: '600' },
   tip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -343,19 +350,16 @@ const styles = StyleSheet.create({
     gap: 6,
     marginTop: 8,
   },
-  tipText: {
-    color: '#4b5563',
-    fontSize: 13,
-  },
-  previewContainer: {
-    flex: 1,
+  tipText: { color: '#4b5563', fontSize: 13 },
+
+  // ── Preview state ──────────────────────────────────────────────────────────
+  previewScroll: { flex: 1 },
+  previewContent: {
     paddingHorizontal: 20,
-    paddingBottom: 28,
     paddingTop: 12,
-    gap: 16,
+    gap: 20,
   },
   previewImageWrap: {
-    flex: 1,
     borderRadius: 24,
     overflow: 'hidden',
     borderWidth: 2,
@@ -367,10 +371,59 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     elevation: 8,
   },
-  previewImage: {
-    width: '100%',
-    height: '100%',
+  previewImage: { width: '100%', height: '100%' },
+
+  // ── Color picker ───────────────────────────────────────────────────────────
+  colorSection: {
+    gap: 10,
   },
+  colorLabel: {
+    color: '#9ca3af',
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  colorRow: {
+    flexDirection: 'row',
+    gap: 10,
+    flexWrap: 'wrap',
+  },
+  swatchWrap: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  swatch: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  swatchSelected: {
+    borderColor: '#c084fc',
+    shadowColor: '#9333ea',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.6,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  swatchCheck: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+  },
+  swatchLabel: {
+    color: '#4b5563',
+    fontSize: 10,
+    fontWeight: '500',
+  },
+  swatchLabelSelected: {
+    color: '#c084fc',
+    fontWeight: '700',
+  },
+
+  // ── Action buttons ─────────────────────────────────────────────────────────
   previewActions: {
     flexDirection: 'row',
     gap: 12,
@@ -387,11 +440,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#2a2a3e',
   },
-  retakeBtnText: {
-    color: '#9ca3af',
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  retakeBtnText: { color: '#9ca3af', fontSize: 15, fontWeight: '600' },
   storyBtnWrap: {
     flex: 2,
     borderRadius: 18,
@@ -409,9 +458,5 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 8,
   },
-  storyBtnText: {
-    color: '#ffffff',
-    fontSize: 17,
-    fontWeight: '700',
-  },
+  storyBtnText: { color: '#fff', fontSize: 17, fontWeight: '700' },
 });
