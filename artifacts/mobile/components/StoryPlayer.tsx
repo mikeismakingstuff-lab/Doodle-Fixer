@@ -9,15 +9,27 @@ import {
   View,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Speech from 'expo-speech';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { tts } from '@/utils/tts';
 import type { StoryResult } from '@workspace/api-client-react';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 /** Image occupies the top two-thirds of the screen */
 const IMAGE_H = Math.round(SCREEN_H * (2 / 3));
 const TOTAL_SCENES = 6;
+
+// ── Ken Burns fallback transforms ─────────────────────────────────────────────
+// When no AI-generated image is available the original drawing is shown, but
+// each scene zooms/pans to a different area so the display isn't static.
+const FALLBACK_TRANSFORMS = [
+  { scale: 1.0,  tx: 0,   ty: 0  },   // 0: full character
+  { scale: 1.28, tx: -28, ty: -42 },  // 1: upper-left focus
+  { scale: 1.22, tx: 32,  ty: 32 },   // 2: lower-right focus
+  { scale: 1.35, tx: 0,   ty: -48 },  // 3: top-centre dramatic
+  { scale: 1.20, tx: -38, ty: 12 },   // 4: left-side detail
+  { scale: 1.15, tx: 26,  ty: -18 },  // 5: upper-right return
+] as const;
 
 interface Props {
   originalImage: string;
@@ -49,18 +61,22 @@ export default function StoryPlayer({
   const currentScene = scenes[currentIndex];
   const canPlay = scenes.length === TOTAL_SCENES;
 
-  // AI-generated image for the current scene
+  // AI-generated image for the current scene (non-empty base64 = available)
   const generatedImage = sceneImages[currentIndex];
   const hasGeneratedImage =
     typeof generatedImage === 'string' && generatedImage.startsWith('data:');
 
+  // Ken Burns transform for the fallback view
+  const crop = FALLBACK_TRANSFORMS[currentIndex] ?? FALLBACK_TRANSFORMS[0];
+
   // ── TTS ──────────────────────────────────────────────────────────────────
 
   const stopSpeech = useCallback(() => {
-    Speech.stop();
+    tts.stop();
     setIsPlaying(false);
   }, []);
 
+  /** Speak one sentence then chain to the next scene automatically. */
   const speakFrom = useCallback((index: number) => {
     const s = scenesRef.current;
     if (index >= TOTAL_SCENES || !s[index]) {
@@ -69,25 +85,25 @@ export default function StoryPlayer({
       return;
     }
     setCurrentIndex(index);
-    Speech.speak(s[index].sentence, {
-      rate: 0.92,
-      pitch: 1.1,
-      language: 'en-US',
-      onDone: () => speakFrom(index + 1),
-      onError: () => setIsPlaying(false),
+    tts.speak(s[index].sentence, {
+      rate: 0.9,
+      pitch: 1.05,
+      onDone:    () => speakFrom(index + 1),
+      onError:   () => setIsPlaying(false),
       onStopped: () => setIsPlaying(false),
     });
   }, []);
 
   // Reset when a new story arrives
   useEffect(() => {
-    Speech.stop();
+    tts.stop();
     setCurrentIndex(0);
     setIsPlaying(false);
     setHasEnded(false);
   }, [storyData]);
 
-  useEffect(() => () => { Speech.stop(); }, []);
+  // Clean up on unmount
+  useEffect(() => () => { tts.stop(); }, []);
 
   const togglePlay = () => {
     if (isPlaying) {
@@ -116,38 +132,47 @@ export default function StoryPlayer({
       <View style={[styles.imageArea, { height: IMAGE_H }]}>
 
         {hasGeneratedImage ? (
+          /* ── AI-generated scene illustration ── */
           <Image
+            key={`gen-${currentIndex}`}
             source={{ uri: generatedImage }}
             style={StyleSheet.absoluteFill}
             resizeMode="cover"
           />
         ) : (
-          <>
-            {/* Static theme-colored background for the drawing */}
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: themeColor }]} />
-            <Image
-              source={{ uri: originalImage }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="contain"
-            />
-          </>
+          /* ── Fallback: Ken Burns zoom/pan of original drawing ── */
+          <Image
+            key={`orig-${currentIndex}`}
+            source={{ uri: originalImage }}
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                transform: [
+                  { scale: crop.scale },
+                  { translateX: crop.tx },
+                  { translateY: crop.ty },
+                ],
+              },
+            ]}
+            resizeMode="cover"
+          />
         )}
 
-        {/* Top vignette — keeps the scene label legible */}
+        {/* Top vignette — keeps the setting label legible */}
         <LinearGradient
           colors={['rgba(0,0,0,0.55)', 'transparent']}
           style={styles.topVignette}
           pointerEvents="none"
         />
 
-        {/* Bottom fade — image dissolves seamlessly into the text panel */}
+        {/* Bottom fade — image dissolves into the text panel */}
         <LinearGradient
           colors={['transparent', themeColor]}
           style={styles.bottomFade}
           pointerEvents="none"
         />
 
-        {/* Scene setting label (top-centre) */}
+        {/* Setting label */}
         {currentScene?.setting ? (
           <View style={[styles.settingLabel, { top: insets.top + 14 }]} pointerEvents="none">
             <Text style={styles.settingText} numberOfLines={1}>
@@ -156,21 +181,16 @@ export default function StoryPlayer({
           </View>
         ) : null}
 
-        {/* Scene dot navigator (bottom of image, above the fade) */}
+        {/* Scene dot navigator */}
         <View style={styles.dotsRow}>
           {Array.from({ length: TOTAL_SCENES }).map((_, i) => (
             <TouchableOpacity key={i} onPress={() => goToScene(i)} hitSlop={10}>
-              <View
-                style={[
-                  styles.dot,
-                  i === currentIndex ? styles.dotActive : styles.dotInactive,
-                ]}
-              />
+              <View style={[styles.dot, i === currentIndex ? styles.dotActive : styles.dotInactive]} />
             </TouchableOpacity>
           ))}
         </View>
 
-        {/* "Illustrating…" badge while images are still being fetched */}
+        {/* "Illustrating…" badge while images are still loading */}
         {isGenerating && (
           <View style={styles.illustratingBadge} pointerEvents="none">
             <ActivityIndicator size="small" color="#c084fc" />
@@ -182,14 +202,11 @@ export default function StoryPlayer({
       {/* ══ Text panel — bottom 1/3 ══════════════════════════════════════ */}
       <View style={[styles.panel, { paddingBottom: insets.bottom + 16 }]}>
 
-        {/* Sentence / loading indicator */}
         <View style={styles.sentenceBox}>
           {isGenerating ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator color="#a855f7" size="small" />
-              <Text style={styles.loadingText}>
-                Creating your story and illustrations…
-              </Text>
+              <Text style={styles.loadingText}>Creating your story and illustrations…</Text>
             </View>
           ) : (
             <Text style={styles.sentenceText} numberOfLines={3}>
@@ -198,7 +215,6 @@ export default function StoryPlayer({
           )}
         </View>
 
-        {/* Playback controls */}
         <View style={styles.controlsRow}>
           <TouchableOpacity
             style={[styles.playBtn, (!canPlay || isGenerating) && styles.disabled]}
@@ -236,9 +252,7 @@ export default function StoryPlayer({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
 
   // ── Image area ────────────────────────────────────────────────────────────
   imageArea: {
@@ -247,27 +261,21 @@ const styles = StyleSheet.create({
   },
   topVignette: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
+    top: 0, left: 0, right: 0,
     height: 110,
   },
-  /** Covers the bottom ~30 % of the image frame and fades to themeColor */
   bottomFade: {
     position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    bottom: 0, left: 0, right: 0,
     height: Math.round(IMAGE_H * 0.32),
   },
   settingLabel: {
     position: 'absolute',
-    left: 20,
-    right: 20,
+    left: 20, right: 20,
     alignItems: 'center',
   },
   settingText: {
-    color: 'rgba(255,255,255,0.75)',
+    color: 'rgba(255,255,255,0.78)',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.4,
@@ -276,8 +284,7 @@ const styles = StyleSheet.create({
   dotsRow: {
     position: 'absolute',
     bottom: 20,
-    left: 0,
-    right: 0,
+    left: 0, right: 0,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
@@ -287,14 +294,8 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: 3.5,
   },
-  dotActive: {
-    width: 22,
-    backgroundColor: 'rgba(255,255,255,0.95)',
-  },
-  dotInactive: {
-    width: 7,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-  },
+  dotActive:   { width: 22, backgroundColor: 'rgba(255,255,255,0.95)' },
+  dotInactive: { width: 7,  backgroundColor: 'rgba(255,255,255,0.28)' },
   illustratingBadge: {
     position: 'absolute',
     bottom: 44,
@@ -348,17 +349,14 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   playBtn: {
-    width: 50,
-    height: 50,
+    width: 50, height: 50,
     borderRadius: 25,
     backgroundColor: '#ffffff',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
   },
-  disabled: {
-    opacity: 0.35,
-  },
+  disabled: { opacity: 0.35 },
   actionBtn: {
     flex: 1,
     paddingVertical: 14,
@@ -366,12 +364,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  actionPurple: {
-    backgroundColor: '#7c3aed',
-  },
-  actionGray: {
-    backgroundColor: '#1f2937',
-  },
+  actionPurple: { backgroundColor: '#7c3aed' },
+  actionGray:   { backgroundColor: '#1f2937' },
   actionBtnText: {
     color: '#ffffff',
     fontSize: 14,

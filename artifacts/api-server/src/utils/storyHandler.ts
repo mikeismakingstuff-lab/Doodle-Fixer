@@ -1,18 +1,24 @@
 /**
  * AI pipeline: vision → confidence check → story → scene illustrations.
  *
- * Fallback chain (each step):
- *   1. HuggingFace Inference API  (free tier — needs HF_API_KEY env var)
- *   2. Deterministic template     (always works, no network required)
+ * Images — Pollinations.ai  (free, no API key needed, FLUX quality)
+ *   GET https://image.pollinations.ai/prompt/{encoded}?width=512&height=512&seed=N&nologo=true
+ *   Each of the 6 scenes gets a unique seed so all images differ.
  *
- * Confidence check uses BLIP-VQA.  If the top answer scores < 50 % the route
- * returns a clarification question so the user can identify their character.
+ * Story / vision — HuggingFace Inference API (HF_API_KEY env var)
+ *   Falls back to a deterministic template when the key is absent.
+ *
+ * Confidence check — BLIP-VQA via HF; skipped without HF_API_KEY.
  */
 
 const HF_BASE = 'https://api-inference.huggingface.co';
 
 function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -29,9 +35,7 @@ export interface StoryBeats {
 
 export interface ConfidenceResult {
   confident: boolean;
-  /** Friendly question to show the user (empty when confident) */
   question: string;
-  /** Multiple-choice options (empty when confident) */
   candidates: string[];
 }
 
@@ -75,16 +79,12 @@ export async function getCharacterSheet(base64Image: string): Promise<string> {
 // ── Confidence Check (BLIP-VQA) ───────────────────────────────────────────────
 
 const ANIMAL_TERMS = new Set([
-  'dog', 'cat', 'horse', 'bird', 'rabbit', 'fish', 'bear', 'lion', 'tiger',
-  'elephant', 'pig', 'cow', 'sheep', 'goat', 'duck', 'frog', 'snake', 'turtle',
-  'mouse', 'rat', 'chicken', 'owl', 'fox', 'wolf', 'deer', 'monkey', 'giraffe',
-  'zebra', 'penguin', 'parrot', 'hamster', 'guinea', 'bunny', 'pony', 'donkey',
+  'dog','cat','horse','bird','rabbit','fish','bear','lion','tiger',
+  'elephant','pig','cow','sheep','goat','duck','frog','snake','turtle',
+  'mouse','rat','chicken','owl','fox','wolf','deer','monkey','giraffe',
+  'zebra','penguin','parrot','hamster','guinea','bunny','pony','donkey',
 ]);
 
-/**
- * Ask BLIP-VQA "What is the main character?" and check if the top answer scores
- * below 50%.  Returns confident=true when there is no HF key (skips clarification).
- */
 export async function analyzeImageConfidence(
   base64Image: string,
 ): Promise<ConfidenceResult> {
@@ -94,45 +94,35 @@ export async function analyzeImageConfidence(
   const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
 
   try {
-    const res = await fetch(
-      `${HF_BASE}/models/Salesforce/blip-vqa-base`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${hfKey}`,
-          'Content-Type': 'application/json',
-          'X-Wait-For-Model': 'true',
-        },
-        body: JSON.stringify({
-          inputs: {
-            question: 'What is the main character or creature in this picture?',
-            image: base64Data,
-          },
-        }),
-        signal: AbortSignal.timeout(25000),
+    const res = await fetch(`${HF_BASE}/models/Salesforce/blip-vqa-base`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${hfKey}`,
+        'Content-Type': 'application/json',
+        'X-Wait-For-Model': 'true',
       },
-    );
+      body: JSON.stringify({
+        inputs: {
+          question: 'What is the main character or creature in this picture?',
+          image: base64Data,
+        },
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
 
     if (!res.ok) return { confident: true, question: '', candidates: [] };
 
     const data = (await res.json()) as Array<{ score: number; answer: string }>;
-    if (!Array.isArray(data) || data.length === 0) {
+    if (!Array.isArray(data) || data.length === 0)
       return { confident: true, question: '', candidates: [] };
-    }
 
     const topScore = data[0]?.score ?? 1;
-
-    // Model is confident enough — proceed without asking
     if (topScore >= 0.5) return { confident: true, question: '', candidates: [] };
 
-    // Low confidence — build a friendly multiple-choice question
     const top4 = data.slice(0, 4).map((d) => capitalize(d.answer));
-    const isAnimalContext = top4.some((c) =>
-      ANIMAL_TERMS.has(c.toLowerCase()),
-    );
+    const isAnimalContext = top4.some((c) => ANIMAL_TERMS.has(c.toLowerCase()));
     const subjectWord = isAnimalContext ? 'animal' : 'character or creature';
 
-    // Ensure we always have at least 3 options; pad with a generic fallback
     const candidates = [...top4];
     while (candidates.length < 3) candidates.push('Something else…');
     if (!candidates.includes('Something else…')) candidates.push('Something else…');
@@ -143,7 +133,6 @@ export async function analyzeImageConfidence(
       candidates,
     };
   } catch {
-    // Network error or model error — don't block story generation
     return { confident: true, question: '', candidates: [] };
   }
 }
@@ -193,7 +182,7 @@ function templateStory(characterSheet: string): StoryBeats {
       { sentence: 'They skipped through an enchanted forest full of singing birds.', setting: 'glowing forest, singing birds' },
       { sentence: 'A friendly dragon offered them a ride.', setting: 'hilltop, dragon landing' },
       { sentence: 'Together they soared over sparkling rivers and mountains.', setting: 'sky view, rainbow mountains' },
-      { sentence: 'They found a magical village where everyone danced and laughed.', setting: 'festive village, lantern lights' },
+      { sentence: 'They found a magical village where everyone danced.', setting: 'festive village, lantern lights' },
       { sentence: 'They returned home tired, happy, and full of wonder.', setting: 'cosy cottage, golden sunset' },
     ],
   };
@@ -215,11 +204,7 @@ export async function generateStoryBeats(characterSheet: string): Promise<StoryB
           },
           body: JSON.stringify({
             inputs: `<s>[INST] ${buildStoryPrompt(characterSheet)} [/INST]`,
-            parameters: {
-              max_new_tokens: 600,
-              temperature: 0.8,
-              return_full_text: false,
-            },
+            parameters: { max_new_tokens: 600, temperature: 0.8, return_full_text: false },
           }),
           signal: AbortSignal.timeout(50000),
         },
@@ -231,77 +216,60 @@ export async function generateStoryBeats(characterSheet: string): Promise<StoryB
         if (jsonMatch) {
           try {
             const parsed = JSON.parse(jsonMatch[0]) as Partial<StoryBeats>;
-            if (parsed.scenes && parsed.scenes.length > 0) {
-              return normalizeScenes(parsed);
-            }
-          } catch {
-            // bad JSON — fall through
-          }
+            if (parsed.scenes && parsed.scenes.length > 0) return normalizeScenes(parsed);
+          } catch { /* bad JSON — fall through */ }
         }
       }
-    } catch {
-      // fall through
-    }
+    } catch { /* fall through */ }
   }
 
   return templateStory(characterSheet);
 }
 
-// ── Scene Image Generation (Stable Diffusion 2.1) ────────────────────────────
+// ── Scene Image Generation (Pollinations.ai — free, no key required) ──────────
+//
+// Uses the Pollinations.ai public inference API backed by FLUX.
+// No API key is needed.  Each scene gets a random seed so all 6 images differ.
+// Requests are staggered by 300 ms to stay within the service's rate limits.
 
-/**
- * Generates 6 unique scene illustrations in parallel.
- * Character description anchors visual identity; scene setting drives composition.
- * Returns empty string for any scene where generation failed (client falls back).
- */
+const POLLINATIONS_BASE = 'https://image.pollinations.ai/prompt';
+
+function buildImagePrompt(characterSheet: string, scene: StoryScene): string {
+  // Keep the prompt concise — FLUX responds better to shorter, vivid descriptions.
+  return [
+    "children's picture book illustration",
+    characterSheet,
+    scene.setting,
+    'watercolor crayon style',
+    'vibrant colors',
+    'whimsical',
+    'soft warm lighting',
+    'storybook art',
+  ].join(', ');
+}
+
 export async function generateSceneImages(
   characterSheet: string,
   scenes: StoryScene[],
 ): Promise<string[]> {
-  const hfKey = process.env['HF_API_KEY'];
-  if (!hfKey) return scenes.map(() => '');
 
-  const MODEL = 'stabilityai/stable-diffusion-2-1';
-
-  const buildPrompt = (scene: StoryScene): string =>
-    [
-      "children's picture book illustration",
-      characterSheet,
-      `scene: ${scene.setting}`,
-      `action: ${scene.sentence}`,
-      'watercolor and colored pencil style',
-      'vibrant colors',
-      'whimsical storybook art',
-      'soft warm lighting',
-      'character as main subject',
-      'detailed background',
-      'high quality',
-    ].join(', ');
-
-  const generateOne = async (scene: StoryScene): Promise<string> => {
+  const generateOne = async (
+    scene: StoryScene,
+    index: number,
+  ): Promise<string> => {
     try {
-      const res = await fetch(`${HF_BASE}/models/${MODEL}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${hfKey}`,
-          'Content-Type': 'application/json',
-          'X-Wait-For-Model': 'true',
-        },
-        body: JSON.stringify({
-          inputs: buildPrompt(scene),
-          parameters: {
-            num_inference_steps: 25,
-            guidance_scale: 7.5,
-            width: 768,
-            height: 768,
-          },
-        }),
-        signal: AbortSignal.timeout(90000),
-      });
+      // Stagger requests by 300 ms each to avoid rate-limit bursts.
+      await delay(index * 300);
 
+      const prompt = buildImagePrompt(characterSheet, scene);
+      const encoded = encodeURIComponent(prompt);
+      // Unique seed per scene ensures all 6 images are visually distinct.
+      const seed = Math.floor(Math.random() * 999_999) + index * 111_111;
+      const url = `${POLLINATIONS_BASE}/${encoded}?width=512&height=512&seed=${seed}&nologo=true&model=flux`;
+
+      const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
       if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.warn(`[IMG] Scene generation failed (${res.status}): ${errText.slice(0, 120)}`);
+        console.warn(`[IMG] Pollinations failed scene ${index}: HTTP ${res.status}`);
         return '';
       }
 
@@ -309,15 +277,13 @@ export async function generateSceneImages(
       if (buffer.byteLength === 0) return '';
 
       const base64 = Buffer.from(buffer).toString('base64');
-      const ct = res.headers.get('content-type') ?? 'image/jpeg';
-      const mime = ct.includes('png') ? 'image/png' : 'image/jpeg';
-      return `data:${mime};base64,${base64}`;
+      // Pollinations returns JPEG
+      return `data:image/jpeg;base64,${base64}`;
     } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : String(e);
-      console.warn(`[IMG] Scene generation threw: ${msg}`);
+      console.warn(`[IMG] Scene ${index} error: ${e instanceof Error ? e.message : String(e)}`);
       return '';
     }
   };
 
-  return Promise.all(scenes.map((scene) => generateOne(scene)));
+  return Promise.all(scenes.map((scene, i) => generateOne(scene, i)));
 }

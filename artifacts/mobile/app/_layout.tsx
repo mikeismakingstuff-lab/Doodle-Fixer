@@ -19,6 +19,9 @@ import { setBaseUrl } from '@workspace/api-client-react';
 // EXPO_PUBLIC_DOMAIN is injected by the dev script.
 setBaseUrl(`https://${process.env['EXPO_PUBLIC_DOMAIN']}`);
 
+// Pre-warm the web TTS voice cache so the first sentence isn't robotic.
+import('@/utils/tts').then(({ tts }) => tts.init());
+
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient({
