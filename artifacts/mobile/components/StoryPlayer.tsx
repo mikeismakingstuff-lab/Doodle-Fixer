@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { tts } from '@/utils/tts';
 import type { StoryResult } from '@workspace/api-client-react';
+import StoryEndSheet from '@/components/StoryEndSheet';
 
 const { height: SCREEN_H } = Dimensions.get('window');
 /** Image occupies the top two-thirds of the screen */
@@ -50,9 +51,10 @@ export default function StoryPlayer({
   onStartOver,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [hasEnded, setHasEnded] = useState(false);
+  const [currentIndex,  setCurrentIndex]  = useState(0);
+  const [isPlaying,     setIsPlaying]     = useState(false);
+  const [hasEnded,      setHasEnded]      = useState(false);
+  const [sheetVisible,  setSheetVisible]  = useState(false);
 
   const scenes = storyData?.beats?.scenes ?? [];
   const sceneImages = storyData?.sceneImages ?? [];
@@ -89,7 +91,13 @@ export default function StoryPlayer({
     tts.speak(s[index].sentence, {
       rate: 0.9,
       pitch: 1.05,
-      onDone:    () => speakFrom(index + 1),
+      onDone: () => {
+        if (index + 1 >= TOTAL_SCENES) {
+          // Story finished — show upload sheet after a short pause
+          setTimeout(() => setSheetVisible(true), 600);
+        }
+        speakFrom(index + 1);
+      },
       onError:   () => setIsPlaying(false),
       onStopped: () => setIsPlaying(false),
     });
@@ -101,6 +109,7 @@ export default function StoryPlayer({
     setCurrentIndex(0);
     setIsPlaying(false);
     setHasEnded(false);
+    setSheetVisible(false);
   }, [storyData]);
 
   // Clean up on unmount
@@ -248,7 +257,26 @@ export default function StoryPlayer({
             <Text style={styles.actionBtnText}>New Drawing</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Share button — always visible once story is ready */}
+        {canPlay && !isGenerating && (
+          <TouchableOpacity
+            style={styles.shareBtn}
+            onPress={() => { stopSpeech(); setSheetVisible(true); }}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="cloud-upload-outline" size={16} color="#c084fc" />
+            <Text style={styles.shareBtnText}>Share on ANI-DOODLES.com</Text>
+          </TouchableOpacity>
+        )}
       </View>
+
+      {/* ── End-of-story upload sheet ────────────────────────────────────── */}
+      <StoryEndSheet
+        visible={sheetVisible}
+        onClose={() => setSheetVisible(false)}
+        onUpload={() => { /* upload handled inside the sheet */ }}
+      />
     </View>
   );
 }
@@ -374,5 +402,20 @@ const styles = StyleSheet.create({
     color:      '#ffffff',
     fontSize:   14,
     fontFamily: 'Nunito_700Bold',
+  },
+  shareBtn: {
+    flexDirection:  'row',
+    alignItems:     'center',
+    justifyContent: 'center',
+    gap:            6,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#1f2937',
+    marginTop:      4,
+  },
+  shareBtnText: {
+    fontFamily: 'Nunito_600SemiBold',
+    fontSize:   13,
+    color:      '#c084fc',
   },
 });
