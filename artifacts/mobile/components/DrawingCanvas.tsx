@@ -290,8 +290,6 @@ export default function DrawingCanvas({ onDone, onCancel }: Props) {
         scrollEnabled={false}
         javaScriptEnabled
         originWhitelist={['*']}
-        // Prevent the WebView itself from intercepting touch before the canvas does
-        overScrollMode="never"
       />
     </View>
   );

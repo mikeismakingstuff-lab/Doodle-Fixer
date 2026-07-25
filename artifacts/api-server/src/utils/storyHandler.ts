@@ -37,6 +37,7 @@ export interface ConfidenceResult {
   confident: boolean;
   question: string;
   candidates: string[];
+  rawScores: number[];
 }
 
 // ── Character Vision (BLIP captioning) ───────────────────────────────────────
@@ -89,7 +90,7 @@ export async function analyzeImageConfidence(
   base64Image: string,
 ): Promise<ConfidenceResult> {
   const hfKey = process.env['HF_API_KEY'];
-  if (!hfKey) return { confident: true, question: '', candidates: [] };
+  if (!hfKey) return { confident: true, question: '', candidates: [], rawScores: [] };
 
   const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
 
@@ -110,30 +111,32 @@ export async function analyzeImageConfidence(
       signal: AbortSignal.timeout(25000),
     });
 
-    if (!res.ok) return { confident: true, question: '', candidates: [] };
+    if (!res.ok) return { confident: true, question: '', candidates: [], rawScores: [] };
 
     const data = (await res.json()) as Array<{ score: number; answer: string }>;
     if (!Array.isArray(data) || data.length === 0)
-      return { confident: true, question: '', candidates: [] };
+      return { confident: true, question: '', candidates: [], rawScores: [] };
 
     const topScore = data[0]?.score ?? 1;
-    if (topScore >= 0.5) return { confident: true, question: '', candidates: [] };
+    // Trigger guessing-game UI when confidence is strictly below 40 %
+    if (topScore >= 0.4) return { confident: true, question: '', candidates: [], rawScores: [] };
 
-    const top4 = data.slice(0, 4).map((d) => capitalize(d.answer));
-    const isAnimalContext = top4.some((c) => ANIMAL_TERMS.has(c.toLowerCase()));
+    // Take up to 4 candidates; client adds the "None of these / Other" option
+    const top4Items = data.slice(0, 4);
+    const candidates = top4Items.map((d) => capitalize(d.answer));
+    const rawScores  = top4Items.map((d) => d.score);
+
+    const isAnimalContext = candidates.some((c) => ANIMAL_TERMS.has(c.toLowerCase()));
     const subjectWord = isAnimalContext ? 'animal' : 'character or creature';
-
-    const candidates = [...top4];
-    while (candidates.length < 3) candidates.push('Something else…');
-    if (!candidates.includes('Something else…')) candidates.push('Something else…');
 
     return {
       confident: false,
       question: `What kind of ${subjectWord} is in your drawing?`,
       candidates,
+      rawScores,
     };
   } catch {
-    return { confident: true, question: '', candidates: [] };
+    return { confident: true, question: '', candidates: [], rawScores: [] };
   }
 }
 

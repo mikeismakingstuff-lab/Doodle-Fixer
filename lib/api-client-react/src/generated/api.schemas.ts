@@ -41,8 +41,10 @@ export interface StoryResult {
   needsClarification: boolean;
   /** Friendly question to display to the user */
   clarificationQuestion?: string;
-  /** Multiple-choice answers (A/B/C/D…) for the user to pick from */
+  /** Multiple-choice answer labels (A/B/C/D) for the user to pick from */
   clarificationOptions?: string[];
+  /** Raw model confidence scores (0–1) parallel to clarificationOptions. Used client-side for deterministic weighted ranking. */
+  clarificationScores?: number[];
   /** AI-generated visual description of the drawn character */
   characterSheet?: string;
   beats?: StoryBeats;

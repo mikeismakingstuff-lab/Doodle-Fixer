@@ -33,7 +33,8 @@ export const generateStoryResponseBeatsScenesMax = 6;
 export const GenerateStoryResponse = zod.object({
   "needsClarification": zod.boolean().describe('true when the model needs the user to identify the character'),
   "clarificationQuestion": zod.string().optional().describe('Friendly question to display to the user'),
-  "clarificationOptions": zod.array(zod.string()).optional().describe('Multiple-choice answers (A\/B\/C\/D…) for the user to pick from'),
+  "clarificationOptions": zod.array(zod.string()).optional().describe('Multiple-choice answer labels (A\/B\/C\/D) for the user to pick from'),
+  "clarificationScores": zod.array(zod.number()).optional().describe('Raw model confidence scores (0–1) parallel to clarificationOptions. Used client-side for deterministic weighted ranking.\n'),
   "characterSheet": zod.string().optional().describe('AI-generated visual description of the drawn character'),
   "beats": zod.object({
   "storyText": zod.string().describe('Full story paragraph (used for TTS)'),

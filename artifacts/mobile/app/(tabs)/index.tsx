@@ -3,6 +3,11 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useGenerateStory } from '@workspace/api-client-react';
 import type { StoryResult } from '@workspace/api-client-react';
 import { DEFAULT_THEME_COLOR } from '@/constants/themeColors';
+import {
+  handleLowConfidenceClassification,
+  incrementHistoricalWeight,
+} from '@/utils/weightedClassification';
+import type { WeightedCandidate } from '@/utils/weightedClassification';
 import AnimationDemo from '@/components/AnimationDemo';
 import CaptureScreen from '@/components/CaptureScreen';
 import ClarificationScreen from '@/components/ClarificationScreen';
@@ -10,20 +15,26 @@ import StoryPlayer from '@/components/StoryPlayer';
 
 /**
  * Screen state machine:
- *   home       → user selects / photographs drawing
- *   clarifying → AI asked a multiple-choice question (confidence < 50 %)
+ *   home       → user selects / photographs / draws their character
+ *   clarifying → AI confidence < 40 % → guessing-game UI
  *   story      → story is generating or ready for playback
  *   demo       → FK animation engine demo
  */
 type AppScreen = 'home' | 'clarifying' | 'story' | 'demo';
 
 export default function App() {
-  const [screen, setScreen] = useState<AppScreen>('home');
+  const [screen, setScreen]         = useState<AppScreen>('home');
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [themeColor, setThemeColor] = useState(DEFAULT_THEME_COLOR);
-  const [storyData, setStoryData] = useState<StoryResult | null>(null);
+  const [storyData, setStoryData]   = useState<StoryResult | null>(null);
   const [clarification, setClarification] = useState<StoryResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError]           = useState<string | null>(null);
+
+  // ── Weighted classification state ──────────────────────────────────────────
+  /** Accumulated per-label selection counts; incremented on every confirmed pick. */
+  const [historicalWeights, setHistoricalWeights] = useState<Record<string, number>>({});
+  /** Weighted candidates shown in ClarificationScreen. */
+  const [weightedCandidates, setWeightedCandidates] = useState<WeightedCandidate[]>([]);
 
   const { mutateAsync: generateStory, isPending: isGenerating } = useGenerateStory();
 
@@ -37,7 +48,13 @@ export default function App() {
       });
 
       if (result.needsClarification) {
-        // Route has determined it can't confidently identify the character
+        // Build deterministically weighted candidates from raw server scores
+        const weighted = handleLowConfidenceClassification(
+          result.clarificationOptions ?? [],
+          result.clarificationScores  ?? [],
+          historicalWeights,
+        );
+        setWeightedCandidates(weighted);
         setClarification(result);
         setScreen('clarifying');
       } else {
@@ -48,21 +65,29 @@ export default function App() {
       const msg =
         e instanceof Error ? e.message : 'Could not generate story — try again.';
       setError(msg);
-      setScreen('story'); // stay on story screen to show the error banner
+      setScreen('story');
     }
   };
 
   const handleCapture = (imageBase64: string, color: string) => {
     setCapturedImage(imageBase64);
     setThemeColor(color);
-    setScreen('story'); // shows loading state while request is in-flight
+    setScreen('story');
     void runGenerate(imageBase64);
   };
 
-  /** Called when the user picks an answer from the clarification screen. */
+  /** Called when the user confirms a label in the guessing-game screen. */
   const handleClarificationAnswer = (answer: string) => {
     if (!capturedImage) return;
+    // Increment historical weight (not for custom "None of these" free-text)
+    const isKnownCandidate = weightedCandidates.some(
+      (c) => c.label.toLowerCase() === answer.toLowerCase(),
+    );
+    if (isKnownCandidate) {
+      setHistoricalWeights((prev) => incrementHistoricalWeight(prev, answer));
+    }
     setClarification(null);
+    setWeightedCandidates([]);
     setScreen('story');
     void runGenerate(capturedImage, answer);
   };
@@ -71,8 +96,8 @@ export default function App() {
   const handleClarificationSkip = () => {
     if (!capturedImage) return;
     setClarification(null);
+    setWeightedCandidates([]);
     setScreen('story');
-    // Re-run without a clarification answer; backend will pass through confidently
     void runGenerate(capturedImage, 'unknown character — use your best guess');
   };
 
@@ -87,6 +112,7 @@ export default function App() {
     setCapturedImage(null);
     setStoryData(null);
     setClarification(null);
+    setWeightedCandidates([]);
     setError(null);
     setScreen('home');
   };
@@ -103,8 +129,11 @@ export default function App() {
       {screen === 'clarifying' && capturedImage && clarification && (
         <ClarificationScreen
           image={capturedImage}
-          question={clarification.clarificationQuestion ?? 'What kind of character is in your drawing?'}
-          options={clarification.clarificationOptions ?? []}
+          question={
+            clarification.clarificationQuestion ??
+            'What kind of character is in your drawing?'
+          }
+          candidates={weightedCandidates}
           onAnswer={handleClarificationAnswer}
           onSkip={handleClarificationSkip}
         />
@@ -125,7 +154,7 @@ export default function App() {
         <AnimationDemo onClose={() => setScreen('home')} />
       )}
 
-      {/* Error banner (dismissible) */}
+      {/* Dismissible error banner */}
       {error ? (
         <TouchableOpacity
           style={styles.errorBanner}
@@ -163,16 +192,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 10,
   },
-  errorText: {
-    color: '#fff',
-    fontSize: 14,
-    flex: 1,
-    lineHeight: 20,
-  },
-  errorClose: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-    marginLeft: 8,
-  },
+  errorText:  { color: '#fff', fontSize: 14, flex: 1, lineHeight: 20 },
+  errorClose: { color: '#fff', fontSize: 16, fontWeight: '700', marginLeft: 8 },
 });

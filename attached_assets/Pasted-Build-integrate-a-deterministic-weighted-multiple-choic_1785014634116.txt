@@ -1,0 +1,39 @@
+Build/integrate a deterministic weighted multiple-choice guessing game feature for image classification when model confidence is low. 
+
+Follow these detailed requirements:
+
+1. TRIGGER CONDITION:
+- After an image is uploaded or processed, inspect the visual classifier output.
+- If the top result's confidence score is strictly LESS than 40% (< 0.40), trigger the "Guessing Game" UI mode instead of directly displaying a single definitive label.
+- If the top result's confidence score is 40% or higher, show the single definitive label as normal.
+
+2. CANDIDATE SELECTION & WEIGHTED RULESET (Deterministic):
+- Retrieve the top candidate predictions returned by the classification model/pipeline.
+- Filter or take the top 4 candidates with the highest raw probability/confidence scores.
+- Apply a deterministic weighting algorithm to calculate a "Weighted Score" for each of the 4 options:
+  * Weighted Score = (Raw Model Confidence * 0.70) + (Historical User Selection Weight * 0.20) + (Domain/Category Prior Weight * 0.10)
+  * (Note: If Historical/Prior weights are empty or uninitialized, fallback deterministically to raw model confidence normalized across the 4 options).
+- Rank the 4 candidates deterministically based on this Weighted Score from highest to lowest.
+
+3. UI / UX WORKFLOW ("Guessing Game"):
+- Display a modal or focused container with the user's uploaded image.
+- Show a friendly banner/heading: "We're not totally sure! Which of these best matches your image?"
+- Display the top 4 candidate labels as interactive, clickable multiple-choice buttons/cards.
+- Each button should display:
+  * The Label name.
+  * Optionally, the calculated percentage match/confidence.
+- Include a 5th fallback option: "None of these / Other".
+
+4. USER INTERACTION & FEEDBACK LOOP:
+- When the user selects one of the 4 multiple-choice options:
+  * Save the selection into state/database as the confirmed image label.
+  * Increment the "Historical User Selection Weight" for that image label / feature pair so the deterministic weights learn over time.
+  * Show a confirmation message: "Thanks for confirming! Saved as [Selected Label]."
+- If the user selects "None of these / Other":
+  * Open a simple text input allowing the user to type in the correct label manually.
+  * Save the custom label to the image record.
+
+5. CODE QUALITY & STATE MANAGEMENT:
+- Implement this as a clean, modular component/function (e.g., `handleLowConfidenceClassification(image, candidates)`).
+- Ensure all logic is fully deterministic (no random pickers or nondeterministic sorting).
+- Include graceful error handling if the classification model returns fewer than 4 total candidates.

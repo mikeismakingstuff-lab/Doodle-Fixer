@@ -55,6 +55,7 @@ router.post("/generate", async (req, res) => {
           needsClarification: true,
           clarificationQuestion: confidence.question,
           clarificationOptions: confidence.candidates,
+          clarificationScores: confidence.rawScores,
         });
         return;
       }

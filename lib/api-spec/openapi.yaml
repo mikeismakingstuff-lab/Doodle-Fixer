@@ -127,7 +127,14 @@ components:
           type: array
           items:
             type: string
-          description: Multiple-choice answers (A/B/C/D…) for the user to pick from
+          description: Multiple-choice answer labels (A/B/C/D) for the user to pick from
+        clarificationScores:
+          type: array
+          items:
+            type: number
+          description: >
+            Raw model confidence scores (0–1) parallel to clarificationOptions.
+            Used client-side for deterministic weighted ranking.
         # ── Story fields (needsClarification = false) ────────────────────────
         characterSheet:
           type: string
